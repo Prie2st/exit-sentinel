@@ -4,7 +4,7 @@
 
 Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-tail) (AI Agents track: an autonomous watcher that monitors, decides and acts).
 
-- **Live app:** _add link after deploying_
+- **Live app:** https://exitsentinel.vercel.app
 - **Demo video:** _add link_
 
 <!-- Add 2–4 screenshots: wallet scan, an expanded high-risk token, the exit page, a Telegram alert. -->
