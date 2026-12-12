@@ -3,8 +3,19 @@
 
 import "server-only";
 
-const URL_ = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL || "";
-const TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || "";
+// Vercel may add a custom prefix (e.g. STORAGE_KV_REST_API_URL), so fall back
+// to any variable ending in the standard name.
+function env(...names: string[]): string {
+  for (const n of names) if (process.env[n]) return process.env[n]!;
+  for (const n of names) {
+    const key = Object.keys(process.env).find((k) => k.endsWith(`_${n}`) && process.env[k]);
+    if (key) return process.env[key]!;
+  }
+  return "";
+}
+
+const URL_ = env("KV_REST_API_URL", "UPSTASH_REDIS_REST_URL");
+const TOKEN = env("KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_TOKEN");
 
 export const storeConfigured = () => Boolean(URL_ && TOKEN);
 
