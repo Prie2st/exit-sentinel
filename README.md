@@ -59,7 +59,7 @@ Requests are rate-limited, time out after 20s and retry dropped connections, so 
 
 ## Agent behaviour
 
-The watcher runs on its own: a GitHub Actions schedule calls `/api/cron` every 10 minutes (Vercel Cron also runs once a day as a fallback). For each watched wallet it scans, compares with what it last reported (stored in Redis: Upstash REST or any `REDIS_URL`), and sends only new findings, each grounded in the data above with links. Users talk to it in Telegram: paste a wallet for a full report with 🔔 Watch / Sell buttons, paste a token to check it before buying, or use `/status`, `/list`, `/stop`, `/help`.
+The watcher runs on its own: an external scheduler (cron-job.org) calls `/api/cron` every 10 minutes with the `CRON_SECRET` header. A GitHub Actions schedule and a daily Vercel Cron call the same endpoint as backups (GitHub's free schedules can be delayed by hours, so they aren't relied on). For each watched wallet it scans, compares with what it last reported (stored in Redis: Upstash REST or any `REDIS_URL`), and sends only new findings, each grounded in the data above with links. Users talk to it in Telegram: paste a wallet for a full report with 🔔 Watch / Sell buttons, paste a token to check it before buying, or use `/status`, `/list`, `/stop`, `/help`.
 
 ## Run it yourself
 
@@ -77,7 +77,7 @@ npm run dev
 2. In Vercel → your project → **Storage**, add **Upstash Redis** (free). It sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
 3. Set `APP_URL`, `TELEGRAM_WEBHOOK_SECRET` and `CRON_SECRET` (any long random strings for the two secrets) and redeploy.
 4. Point the bot at the app once: `curl -H "Authorization: Bearer $CRON_SECRET" $APP_URL/api/telegram/setup`
-5. In GitHub → Settings → Secrets → Actions, add `APP_URL` and `CRON_SECRET` so the 10-minute watcher runs.
+5. Schedule the watcher: on cron-job.org (free), create a job that calls `$APP_URL/api/cron` every 10 minutes with the header `Authorization: Bearer $CRON_SECRET`. Optionally also add `APP_URL` and `CRON_SECRET` as GitHub Actions secrets so `.github/workflows/watch.yml` runs as a backup.
 
 ## Project layout
 

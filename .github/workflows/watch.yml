@@ -1,4 +1,5 @@
-# Runs Exit Sentinel's background check every 10 minutes.
+# Backup trigger for Exit Sentinel's background check (the main 10-minute schedule
+# runs on cron-job.org; GitHub's free schedules are often delayed).
 # Needs two repository secrets: APP_URL (e.g. https://exit-sentinel.vercel.app) and CRON_SECRET.
 name: watch
 on:
