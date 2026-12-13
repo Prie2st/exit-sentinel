@@ -1,7 +1,8 @@
-// Tiny key-value store over Upstash Redis's REST API (free tier; added from the
-// Vercel dashboard under Storage). Works with either naming Vercel uses.
+// Tiny key-value store over Redis: Upstash REST (KV_REST_API_*) or a plain
+// REDIS_URL connection, whichever the Vercel Storage integration provides.
 
 import "server-only";
+import { createClient } from "redis";
 
 // Vercel may add a custom prefix (e.g. STORAGE_KV_REST_API_URL), so fall back
 // to any variable ending in the standard name.
@@ -16,11 +17,33 @@ function env(...names: string[]): string {
 
 const URL_ = env("KV_REST_API_URL", "UPSTASH_REDIS_REST_URL");
 const TOKEN = env("KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_TOKEN");
+// Plain Redis connection string (e.g. Vercel's "Redis" integration sets only REDIS_URL).
+const REDIS_URL = env("REDIS_URL", "KV_URL");
 
-export const storeConfigured = () => Boolean(URL_ && TOKEN);
+const useRest = Boolean(URL_ && TOKEN);
+export const storeConfigured = () => useRest || Boolean(REDIS_URL);
+
+type Client = ReturnType<typeof createClient>;
+const g = globalThis as unknown as { __redis?: Promise<Client> };
+
+function tcp(): Promise<Client> {
+  if (!g.__redis) {
+    const client = createClient({ url: REDIS_URL, socket: { connectTimeout: 10_000 } });
+    client.on("error", () => {}); // errors surface on the command itself
+    g.__redis = client.connect().catch((e) => {
+      g.__redis = undefined;
+      throw e;
+    }) as Promise<Client>;
+  }
+  return g.__redis;
+}
 
 async function cmd<T = unknown>(...args: (string | number)[]): Promise<T> {
-  if (!storeConfigured()) throw new Error("Storage is not configured (add Upstash Redis in Vercel).");
+  if (!storeConfigured()) throw new Error("Storage is not configured (add Redis in Vercel).");
+  if (!useRest) {
+    const client = await tcp();
+    return (await client.sendCommand(args.map(String))) as T;
+  }
   const res = await fetch(URL_, {
     method: "POST",
     headers: { Authorization: `Bearer ${TOKEN}`, "content-type": "application/json" },
