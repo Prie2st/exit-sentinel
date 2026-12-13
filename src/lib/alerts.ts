@@ -6,9 +6,13 @@
 //   - a high or critical signal appears that wasn't there before, or
 //   - its liquidity fell 30%+ (works on every DEX, from our own snapshots), or
 //   - its holder count fell 5%+.
+// Separately, anything someone else sends to the wallet (SOL, tokens, NFTs) is
+// reported, with a warning when it looks like a scam airdrop.
 
 import "server-only";
+import { findIncoming, incomingMessage, type SnapshotWithTime } from "./incoming";
 import { scanWallet } from "./risk";
+import { snapshot, type Snapshot } from "./solana";
 import { getJson, setJson, smembers, type SeenToken, type Sub } from "./store";
 import { esc, send } from "./telegram";
 import { SEVERITY_RANK, type TokenRisk } from "./types";
@@ -75,6 +79,12 @@ export function summaryMessage(wallet: string, tokens: TokenRisk[], total: numbe
     .join("\n");
 }
 
+/** Record what a wallet holds now, so only later arrivals are reported. */
+export async function baselineHoldings(chat: string, wallet: string) {
+  const now = await snapshot(wallet);
+  await setJson(`hold:${chat}:${wallet}`, { ...now, takenAt: Date.now() });
+}
+
 /** One background run: check every watched wallet and send only new findings. */
 export async function runWatch(budgetMs = 50_000) {
   const t0 = Date.now();
@@ -82,6 +92,7 @@ export async function runWatch(budgetMs = 50_000) {
   let checked = 0;
   let sent = 0;
   const scanned = new Map<string, Awaited<ReturnType<typeof scanWallet>>>();
+  const snaps = new Map<string, Snapshot>();
   for (const chat of chats) {
     if (Date.now() - t0 > budgetMs) break;
     const sub = await getJson<Sub>(`sub:${chat}`);
@@ -100,6 +111,23 @@ export async function runWatch(budgetMs = 50_000) {
         checked++;
       } catch (err) {
         console.error("watch failed", chat, wallet, err);
+      }
+      // Anything someone else sent to the wallet since the last check.
+      try {
+        const now = snaps.get(wallet) ?? (await snapshot(wallet));
+        snaps.set(wallet, now);
+        const holdKey = `hold:${chat}:${wallet}`;
+        const prev = await getJson<SnapshotWithTime>(holdKey);
+        if (prev) {
+          const receipts = await findIncoming(wallet, prev, now);
+          if (receipts.length) {
+            await send(chat, incomingMessage(wallet, receipts));
+            sent++;
+          }
+        }
+        await setJson(holdKey, { ...now, takenAt: Date.now() });
+      } catch (err) {
+        console.error("incoming check failed", chat, wallet, err);
       }
     }
   }

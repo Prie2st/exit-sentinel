@@ -13,7 +13,7 @@ Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-ta
 
 1. **Scan** any wallet (paste it or connect). Every token except SOL and stablecoins gets a level, *Get out / High risk / Watch / No red flags*, and the reasons behind it, each with links to the evidence (creator wallet, the actual sale transactions, the pool).
 2. **Exit** a risky token to USDC. You choose 25%, 50% or all; Exit Sentinel gets a live Jupiter quote and shows what you'd receive, the minimum after slippage, and **how much the exit costs compared with CoinGecko's market price**. If selling everything at once is expensive, it says so and suggests selling in parts. You sign in your own wallet; nothing is ever held for you.
-3. **Watch.** Connect the wallet to Telegram in one click. Every 10 minutes the watcher re-checks it and messages you only about what's **new**: a fresh high or critical signal, liquidity down 30%+ since the last check, or holders down 5%+. The first check records a baseline, so you're not flooded on day one.
+3. **Watch.** Connect the wallet to Telegram in one click. Every 10 minutes the watcher re-checks it and messages you only about what's **new**: a fresh high or critical signal, liquidity down 30%+ since the last check, or holders down 5%+. The first check records a baseline, so you're not flooded on day one. It also tells you when **anyone sends the wallet something**: SOL, tokens or NFTs, with the sender, the value and a link to the transaction. Your own swaps are ignored, and arrivals that look like scam airdrops (links in the name, dust from lookalike addresses, fake prices) come with a plain-English warning.
 4. **Ask the bot.** [@ExitSentinelBot](https://t.me/ExitSentinelBot) works on its own too: paste any wallet address for the full report (every token, each warning with its evidence, buttons to watch it or sell a risky token), or paste a token address to check it before you buy.
 
 Real examples from testing: a meme-coin trader's $1,818 bag of FIONA was flagged as too large for its liquidity; the live exit quote confirmed selling it all would cost 6.9–14% versus the market. On fresh pump.fun launches the scan caught creators selling ($999 within hours, with links to each sale) while the price fell 47% in an hour.
@@ -54,6 +54,7 @@ Requests are rate-limited, time out after 20s and retry dropped connections, so 
 
 - **Wallets:** any Wallet Standard wallet (Phantom, Solflare, Backpack) connects to scan and to sign exits.
 - **Exits:** Jupiter Swap API v2 builds a swap of the token into USDC for the connected wallet; the user signs; Jupiter lands it. The page shows Jupiter's quote next to CoinGecko's market value, so the exit cost is visible before signing.
+- **Incoming transfers, read from the chain:** the watcher snapshots each watched wallet with Solana JSON-RPC (`getBalance`, `getTokenAccountsByOwner` for both the Token and Token-2022 programs) and diffs it with the last snapshot. For each new arrival it finds the transaction (`getSignaturesForAddress`, `getTransaction`), skips it if the wallet signed it (the user's own swap), names the sender (fee payer), and reads the token or NFT name from Metaplex metadata or Token-2022's built-in metadata.
 - **Evidence:** every signal links to Solscan (creator wallet, sale transactions) or the pool on GeckoTerminal.
 
 ## Agent behaviour

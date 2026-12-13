@@ -111,7 +111,7 @@ export function tokenReport(t: TokenRisk): { html: string; buttons: Button[][] }
 export const HELP = [
   "<b>Exit Sentinel</b> warns you before a token in your wallet turns into a loss.",
   "",
-  "• <b>Paste a wallet address</b> for a full risk report on every token in it, then tap 🔔 to get alerts.",
+  "• <b>Paste a wallet address</b> for a full risk report on every token in it, then tap 🔔 to get alerts: when a token turns dangerous, and when anyone sends the wallet tokens, NFTs or SOL (with a warning if it looks like a scam airdrop).",
   "• <b>Paste a token address</b> to check a token before you buy: is the creator selling, are holders leaving, can the liquidity be pulled?",
   "",
   "/status: check my watched wallets now",

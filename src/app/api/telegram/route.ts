@@ -11,7 +11,7 @@ import { tokenInfo } from "@/lib/coingecko";
 import { scanToken, scanWallet } from "@/lib/risk";
 import { del, getJson, sadd, setJson, srem, type Sub } from "@/lib/store";
 import { send, tg, typing } from "@/lib/telegram";
-import { diff, summaryMessage } from "@/lib/alerts";
+import { baselineHoldings, diff, summaryMessage } from "@/lib/alerts";
 import { HELP, short, tokenReport, walletReport } from "@/lib/bot-messages";
 
 export const maxDuration = 60;
@@ -37,13 +37,15 @@ async function watch(chat: string, wallet: string) {
   const scan = await scanWallet(wallet);
   // Record today's state as the baseline, so later alerts are only about what changes.
   await setJson(`seen:${chat}:${wallet}`, diff(scan.tokens, null).next);
-  return send(chat, summaryMessage(wallet, scan.tokens, scan.totalValueUsd));
+  await baselineHoldings(chat, wallet).catch((err) => console.error("baseline failed", err));
+  return send(chat, summaryMessage(wallet, scan.tokens, scan.totalValueUsd) + "\n📥 I'll also tell you when anyone sends this wallet tokens, NFTs or SOL.");
 }
 
 async function unwatch(chat: string, wallet: string) {
   const sub = await getSub(chat);
   sub.wallets = sub.wallets.filter((w) => w !== wallet);
   await del(`seen:${chat}:${wallet}`);
+  await del(`hold:${chat}:${wallet}`);
   if (sub.wallets.length) await setJson(`sub:${chat}`, sub);
   else {
     await del(`sub:${chat}`);
@@ -112,7 +114,10 @@ async function onMessage(chat: string, text: string) {
   }
   if (command === "/stop") {
     const sub = await getSub(chat);
-    for (const w of sub.wallets) await del(`seen:${chat}:${w}`);
+    for (const w of sub.wallets) {
+      await del(`seen:${chat}:${w}`);
+      await del(`hold:${chat}:${w}`);
+    }
     await del(`sub:${chat}`);
     await srem("subs", chat);
     return send(chat, "Alerts stopped. Paste a wallet address any time to start again.");

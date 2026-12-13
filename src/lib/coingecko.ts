@@ -193,3 +193,14 @@ export async function walletTradesInToken(wallet: string, mint: string, hours: n
   const r = await cg<{ data: { attributes: TradeLeg }[] }>(`/onchain/networks/${NET}/wallets/${wallet}/trades`, { token: mint, from, to, per_page: 100 });
   return (r.data ?? []).map((d) => d.attributes);
 }
+
+/** USD prices for up to 30 Solana mints at once (missing = CoinGecko has no price). */
+export async function tokenPrices(mints: string[]): Promise<Record<string, number>> {
+  if (!mints.length) return {};
+  const r = await cg<{ data: { attributes: { token_prices: Record<string, string | null> } } }>(
+    `/onchain/simple/networks/${NET}/token_price/${mints.slice(0, 30).join(",")}`,
+  );
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(r.data?.attributes?.token_prices ?? {})) if (v && Number(v) > 0) out[k] = Number(v);
+  return out;
+}
