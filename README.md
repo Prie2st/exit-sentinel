@@ -14,6 +14,7 @@ Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-ta
 1. **Scan** any wallet (paste it or connect). Every token except SOL and stablecoins gets a level, *Get out / High risk / Watch / No red flags*, and the reasons behind it, each with links to the evidence (creator wallet, the actual sale transactions, the pool).
 2. **Exit** a risky token to USDC. You choose 25%, 50% or all; Exit Sentinel gets a live Jupiter quote and shows what you'd receive, the minimum after slippage, and **how much the exit costs compared with CoinGecko's market price**. If selling everything at once is expensive, it says so and suggests selling in parts. You sign in your own wallet; nothing is ever held for you.
 3. **Watch.** Connect the wallet to Telegram in one click. Every 10 minutes the watcher re-checks it and messages you only about what's **new**: a fresh high or critical signal, liquidity down 30%+ since the last check, or holders down 5%+. The first check records a baseline, so you're not flooded on day one.
+4. **Ask the bot.** [@ExitSentinelBot](https://t.me/ExitSentinelBot) works on its own too: paste any wallet address for the full report (every token, each warning with its evidence, buttons to watch it or sell a risky token), or paste a token address to check it before you buy.
 
 Real examples from testing: a meme-coin trader's $1,818 bag of FIONA was flagged as too large for its liquidity; the live exit quote confirmed selling it all would cost 6.9–14% versus the market. On fresh pump.fun launches the scan caught creators selling ($999 within hours, with links to each sale) while the price fell 47% in an hour.
 
@@ -57,7 +58,7 @@ Requests are rate-limited, time out after 20s and retry dropped connections, so 
 
 ## Agent behaviour
 
-The watcher runs on its own: a GitHub Actions schedule calls `/api/cron` every 10 minutes (Vercel Cron also runs once a day as a fallback). For each watched wallet it scans, compares with what it last reported (stored in Upstash Redis), and sends only new findings, each grounded in the data above with links. Users talk to it in Telegram: send an address to watch, `/status`, `/list`, `/stop`.
+The watcher runs on its own: a GitHub Actions schedule calls `/api/cron` every 10 minutes (Vercel Cron also runs once a day as a fallback). For each watched wallet it scans, compares with what it last reported (stored in Redis: Upstash REST or any `REDIS_URL`), and sends only new findings, each grounded in the data above with links. Users talk to it in Telegram: paste a wallet for a full report with 🔔 Watch / Sell buttons, paste a token to check it before buying, or use `/status`, `/list`, `/stop`, `/help`.
 
 ## Run it yourself
 

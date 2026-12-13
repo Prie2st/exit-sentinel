@@ -1,22 +1,35 @@
-// POST /api/telegram → Telegram webhook. Commands:
-//   /start <code>  connect the wallet behind a link from the website
-//   <address>      watch another wallet
-//   /status        scan now and summarise
-//   /list          wallets being watched
-//   /stop          stop all alerts
-import { scanWallet } from "@/lib/risk";
+// POST /api/telegram → Telegram webhook.
+//   <wallet address>  full risk report on every token, with 🔔 Watch / Sell buttons
+//   <token address>   check one token before buying
+//   /start <code>     connect the wallet behind a link from the website
+//   /status           re-check watched wallets now
+//   /list             wallets being watched, with report / stop buttons
+//   /stop             stop all alerts
+//   /help             what the bot does
+// Buttons send callback data: w:<wallet> watch, u:<wallet> unwatch, r:<wallet> report.
+import { tokenInfo } from "@/lib/coingecko";
+import { scanToken, scanWallet } from "@/lib/risk";
 import { del, getJson, sadd, setJson, srem, type Sub } from "@/lib/store";
-import { send } from "@/lib/telegram";
+import { send, tg, typing } from "@/lib/telegram";
 import { diff, summaryMessage } from "@/lib/alerts";
+import { HELP, short, tokenReport, walletReport } from "@/lib/bot-messages";
 
 export const maxDuration = 60;
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const MAX_WALLETS = 5;
+const APP_URL = (process.env.APP_URL || "").replace(/\/$/, "");
+
+type Update = {
+  message?: { chat?: { id?: number }; text?: string };
+  callback_query?: { id: string; data?: string; message?: { chat?: { id?: number } } };
+};
+
+const getSub = async (chat: string) => (await getJson<Sub>(`sub:${chat}`)) ?? { wallets: [] };
 
 async function watch(chat: string, wallet: string) {
-  const sub = (await getJson<Sub>(`sub:${chat}`)) ?? { wallets: [] };
+  const sub = await getSub(chat);
   if (!sub.wallets.includes(wallet)) {
-    if (sub.wallets.length >= MAX_WALLETS) return send(chat, `You're already watching ${MAX_WALLETS} wallets. Send /stop to start over.`);
+    if (sub.wallets.length >= MAX_WALLETS) return send(chat, `You're already watching ${MAX_WALLETS} wallets. Stop one from /list first.`);
     sub.wallets.push(wallet);
   }
   await setJson(`sub:${chat}`, sub);
@@ -27,48 +40,97 @@ async function watch(chat: string, wallet: string) {
   return send(chat, summaryMessage(wallet, scan.tokens, scan.totalValueUsd));
 }
 
+async function unwatch(chat: string, wallet: string) {
+  const sub = await getSub(chat);
+  sub.wallets = sub.wallets.filter((w) => w !== wallet);
+  await del(`seen:${chat}:${wallet}`);
+  if (sub.wallets.length) await setJson(`sub:${chat}`, sub);
+  else {
+    await del(`sub:${chat}`);
+    await srem("subs", chat);
+  }
+  return send(chat, `🔕 Stopped watching <code>${short(wallet)}</code>.` + (sub.wallets.length ? "" : " You're not watching any wallet now."));
+}
+
+async function walletMessage(chat: string, wallet: string) {
+  await typing(chat);
+  const [scan, sub] = await Promise.all([scanWallet(wallet), getSub(chat)]);
+  const { html, buttons } = walletReport(scan, APP_URL, sub.wallets.includes(wallet));
+  return send(chat, html, buttons);
+}
+
+/** A pasted address is either a token (CoinGecko knows it) or a wallet. */
+async function addressMessage(chat: string, address: string) {
+  await typing(chat);
+  const isToken = await tokenInfo(address).then(
+    (i) => Boolean(i?.symbol || i?.name),
+    () => false,
+  );
+  if (!isToken) return walletMessage(chat, address);
+  const { html, buttons } = tokenReport(await scanToken(address));
+  return send(chat, html, buttons);
+}
+
+async function onCallback(q: NonNullable<Update["callback_query"]>) {
+  const chat = q.message?.chat?.id ? String(q.message.chat.id) : null;
+  const [kind, wallet] = (q.data ?? "").split(":");
+  await tg("answerCallbackQuery", { callback_query_id: q.id, text: kind === "w" ? "Setting up alerts…" : kind === "r" ? "Checking…" : undefined }).catch(() => {});
+  if (!chat || !BASE58.test(wallet ?? "")) return;
+  if (kind === "w") await watch(chat, wallet);
+  else if (kind === "u") await unwatch(chat, wallet);
+  else if (kind === "r") await walletMessage(chat, wallet);
+}
+
+async function onMessage(chat: string, text: string) {
+  const command = text.split(/\s+/)[0].split("@")[0].toLowerCase();
+  if (command === "/start") {
+    const code = text.split(/\s+/)[1];
+    const link = code ? await getJson<{ wallet: string }>(`link:${code}`) : null;
+    if (!link) return send(chat, HELP);
+    await del(`link:${code}`);
+    return watch(chat, link.wallet);
+  }
+  if (BASE58.test(text)) return addressMessage(chat, text);
+  if (command === "/help") return send(chat, HELP);
+  if (command === "/status") {
+    const sub = await getSub(chat);
+    if (!sub.wallets.length) return send(chat, "You're not watching any wallet. Paste an address to check it, then tap 🔔 Watch.");
+    for (const w of sub.wallets) await walletMessage(chat, w);
+    return;
+  }
+  if (command === "/list") {
+    const sub = await getSub(chat);
+    if (!sub.wallets.length) return send(chat, "You're not watching any wallet. Paste an address to check it, then tap 🔔 Watch.");
+    return send(
+      chat,
+      `Watching ${sub.wallets.length} wallet${sub.wallets.length > 1 ? "s" : ""}:\n${sub.wallets.map((w) => `• <code>${w}</code>`).join("\n")}`,
+      sub.wallets.map((w) => [
+        { text: `📋 ${short(w)}`, callback_data: `r:${w}` },
+        { text: "🔕 Stop", callback_data: `u:${w}` },
+      ]),
+    );
+  }
+  if (command === "/stop") {
+    const sub = await getSub(chat);
+    for (const w of sub.wallets) await del(`seen:${chat}:${w}`);
+    await del(`sub:${chat}`);
+    await srem("subs", chat);
+    return send(chat, "Alerts stopped. Paste a wallet address any time to start again.");
+  }
+  return send(chat, "Paste a Solana wallet address for a full risk report, or a token address to check it before you buy. /help for more.");
+}
+
 export async function POST(request: Request) {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (!secret || request.headers.get("x-telegram-bot-api-secret-token") !== secret) return new Response("forbidden", { status: 403 });
-  const update = (await request.json().catch(() => null)) as { message?: { chat?: { id?: number }; text?: string } } | null;
-  const chat = update?.message?.chat?.id ? String(update.message.chat.id) : null;
-  const text = (update?.message?.text ?? "").trim();
-  if (!chat || !text) return Response.json({ ok: true });
-
+  const update = (await request.json().catch(() => null)) as Update | null;
+  const chat = update?.message?.chat?.id ? String(update.message.chat.id) : update?.callback_query?.message?.chat?.id ? String(update.callback_query.message.chat.id) : null;
   try {
-    if (text.startsWith("/start")) {
-      const code = text.split(/\s+/)[1];
-      const link = code ? await getJson<{ wallet: string }>(`link:${code}`) : null;
-      if (!link) {
-        await send(chat, "Hi! I'm Exit Sentinel. Send me a Solana wallet address and I'll message you when a token in it turns dangerous.");
-      } else {
-        await del(`link:${code}`);
-        await watch(chat, link.wallet);
-      }
-    } else if (BASE58.test(text)) {
-      await watch(chat, text);
-    } else if (text === "/status") {
-      const sub = await getJson<Sub>(`sub:${chat}`);
-      if (!sub?.wallets.length) await send(chat, "You're not watching any wallet. Send me an address to start.");
-      for (const w of sub?.wallets ?? []) {
-        const scan = await scanWallet(w);
-        await send(chat, summaryMessage(w, scan.tokens, scan.totalValueUsd));
-      }
-    } else if (text === "/list") {
-      const sub = await getJson<Sub>(`sub:${chat}`);
-      await send(chat, sub?.wallets.length ? `Watching:\n${sub.wallets.map((w) => `• <code>${w}</code>`).join("\n")}` : "You're not watching any wallet.");
-    } else if (text === "/stop") {
-      const sub = await getJson<Sub>(`sub:${chat}`);
-      for (const w of sub?.wallets ?? []) await del(`seen:${chat}:${w}`);
-      await del(`sub:${chat}`);
-      await srem("subs", chat);
-      await send(chat, "Alerts stopped. Send a wallet address any time to start again.");
-    } else {
-      await send(chat, "Send me a Solana wallet address to watch it, or use /status, /list or /stop.");
-    }
+    if (update?.callback_query) await onCallback(update.callback_query);
+    else if (chat && update?.message?.text) await onMessage(chat, update.message.text.trim());
   } catch (err) {
     console.error("telegram webhook failed", err);
-    await send(chat, "Something went wrong on my side. Please try again in a minute.").catch(() => {});
+    if (chat) await send(chat, "Something went wrong on my side. Please try again in a minute.").catch(() => {});
   }
   return Response.json({ ok: true });
 }

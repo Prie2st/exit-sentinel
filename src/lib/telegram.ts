@@ -23,6 +23,18 @@ export async function tg<T = unknown>(method: string, body: Record<string, unkno
 /** Escape text for Telegram's HTML parse mode. */
 export const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
-export function send(chatId: string | number, html: string) {
-  return tg("sendMessage", { chat_id: chatId, text: html, parse_mode: "HTML", link_preview_options: { is_disabled: true } });
+export type Button = { text: string; url?: string; callback_data?: string };
+
+/** Send an HTML message, optionally with rows of inline buttons under it. */
+export function send(chatId: string | number, html: string, buttons?: Button[][]) {
+  return tg("sendMessage", {
+    chat_id: chatId,
+    text: html,
+    parse_mode: "HTML",
+    link_preview_options: { is_disabled: true },
+    ...(buttons?.length ? { reply_markup: { inline_keyboard: buttons } } : {}),
+  });
 }
+
+/** Show "typing…" while a scan runs. */
+export const typing = (chatId: string | number) => tg("sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {});
