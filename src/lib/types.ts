@@ -34,6 +34,7 @@ export type TokenRisk = {
     creator: string | null;
     creatorHoldingPct: number | null;
     mainPool: { address: string; name: string; dex: string } | null;
+    program?: "token" | "token-2022" | null; // which Solana token program the mint uses
   };
   error?: string;
 };

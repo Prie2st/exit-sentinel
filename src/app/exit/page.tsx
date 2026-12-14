@@ -18,6 +18,7 @@ type Quote = {
   costPct: number | null;
   priceImpactPct: number | null;
   router: string | null;
+  sellTest: { ok: boolean; reason: string | null } | null;
   transaction: string;
   requestId: string;
   expiresAt: number;
@@ -209,6 +210,19 @@ function Exit() {
                     />
                   )}
                 </dl>
+                {quote.sellTest && (
+                  <p className={`mt-3 rounded-lg px-4 py-3 text-[13px] ${quote.sellTest.ok ? "bg-success-fill text-on-success" : "bg-danger-fill text-on-danger"}`}>
+                    {quote.sellTest.ok ? (
+                      <>
+                        <b>Tested on Solana: this sale works.</b> We ran this exact transaction as a simulation (nothing was sent), and it went through.
+                      </>
+                    ) : (
+                      <>
+                        <b>Tested on Solana: this sale would fail.</b> {quote.sellTest.reason}
+                      </>
+                    )}
+                  </p>
+                )}
                 {quote.costPct !== null && quote.costPct > 5 && pct > 25 && (
                   <p className="mt-3 rounded-lg bg-warning-fill px-4 py-3 text-[13px] text-on-warning">
                     Selling this much at once costs {quote.costPct.toFixed(1)}% because the pools are thin. Compare a smaller amount, or sell in parts a few

@@ -8,6 +8,9 @@
 //   - holders are leaving (holder count falling)
 //   - heavy selling right now (sellers outnumber buyers, price falling fast)
 //   - liquidity that can be pulled, or too thin for the position you hold
+// plus on-chain checks read from Solana itself (token-traps.ts): Token-2022
+// powers such as a permanent delegate, transfer fees, transfer hooks or pausing,
+// and whether the wallet's own tokens are frozen.
 
 import "server-only";
 import {
@@ -20,6 +23,7 @@ import {
   walletTradesInToken,
   type BalanceRow,
 } from "./coingecko";
+import { frozenMints, frozenSignal, mintTraps } from "./token-traps";
 import { SEVERITY_RANK, type Severity, type Signal, type TokenRisk, type WalletScan } from "./types";
 
 const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
@@ -55,7 +59,7 @@ function holdersChange(series: [string, number][], hoursAgo: number): number | n
 }
 
 export async function scanToken(mint: string, row?: Pick<BalanceRow, "balance" | "value_usd" | "price_usd" | "symbol" | "name">): Promise<TokenRisk> {
-  const [info, pools, holders7d, top] = await Promise.all([settle(tokenInfo(mint)), settle(tokenPools(mint)), settle(holdersChart(mint, 7)), settle(topHolders(mint, 10))]);
+  const [info, pools, holders7d, top, traps] = await Promise.all([settle(tokenInfo(mint)), settle(tokenPools(mint)), settle(holdersChart(mint, 7)), settle(topHolders(mint, 10)), settle(mintTraps(mint))]);
   const main = pools?.[0] ?? null;
   const locked = main ? await settle(lockedLiquidityPct(main.address)) : null;
 
@@ -73,6 +77,9 @@ export async function scanToken(mint: string, row?: Pick<BalanceRow, "balance" |
   if (info?.mint_authority === "yes") {
     add({ id: "mint", severity: "medium", title: "More tokens can be printed", detail: "Mint authority is still active, so the issuer can create new tokens and dilute holders.", evidence: [] });
   }
+
+  // On-chain powers the issuer switched on (Token-2022), read from Solana directly.
+  for (const t of traps?.signals ?? []) add(t);
 
   // 2. The creator.
   const creator = info?.developer_address ?? null;
@@ -215,6 +222,7 @@ export async function scanToken(mint: string, row?: Pick<BalanceRow, "balance" |
       creator,
       creatorHoldingPct: creatorPct,
       mainPool: main ? { address: main.address, name: main.name, dex: main.dex } : null,
+      program: traps?.program ?? null,
     },
     error: !info && !pools ? "CoinGecko returned no data for this token." : undefined,
   };
@@ -241,7 +249,13 @@ export async function scanWallet(wallet: string): Promise<WalletScan> {
   const scanned = candidates.slice(0, MAX_TOKENS);
   const skipped = candidates.slice(MAX_TOKENS).map((r) => ({ symbol: r.symbol, reason: "Smaller holding, not scanned" }));
 
-  const tokens = await mapLimit(scanned, 3, (r) => scanToken(r.address, r));
+  const [tokens, frozen] = await Promise.all([mapLimit(scanned, 3, (r) => scanToken(r.address, r)), settle(frozenMints(wallet))]);
+  for (const t of tokens) {
+    if (frozen?.has(t.mint)) {
+      t.signals.unshift(frozenSignal);
+      t.level = "critical";
+    }
+  }
   tokens.sort((a, b) => SEVERITY_RANK[b.level] - SEVERITY_RANK[a.level] || b.valueUsd - a.valueUsd);
 
   return {

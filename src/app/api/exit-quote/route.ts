@@ -2,6 +2,7 @@
 // wallet's balance into USDC, with what it costs compared with CoinGecko's market price.
 import { walletBalances } from "@/lib/coingecko";
 import { order } from "@/lib/jupiter";
+import { simulateSale } from "@/lib/token-traps";
 
 export const maxDuration = 60;
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -27,6 +28,8 @@ export async function GET(request: Request) {
       const msg = o.errorMessage ?? "Jupiter couldn't build this sale.";
       return Response.json({ error: /insufficient/i.test(msg) ? "Not enough SOL in this wallet to pay the network fee." : `Jupiter couldn't build this sale: ${msg}` }, { status: 422 });
     }
+    // Test-run the exact sale on Solana (nothing is sent) to prove it would go through.
+    const sellTest = await simulateSale(o.transaction).catch(() => null);
     const sellAmount = Number(raw) / 10 ** row.decimals;
     const marketUsd = sellAmount * Number(row.price_usd ?? 0);
     const outUsdc = Number(o.outAmount) / 1e6;
@@ -40,6 +43,7 @@ export async function GET(request: Request) {
       costPct: marketUsd > 0 ? ((marketUsd - outUsdc) / marketUsd) * 100 : null,
       priceImpactPct: o.priceImpactPct !== undefined ? Math.abs(Number(o.priceImpactPct)) * 100 : null,
       router: o.router ?? null,
+      sellTest: sellTest ? { ok: sellTest.ok, reason: sellTest.reason } : null,
       transaction: o.transaction,
       requestId: o.requestId,
       expiresAt: o.expireAt ? Number(o.expireAt) : Math.floor(Date.now() / 1000) + 30,
