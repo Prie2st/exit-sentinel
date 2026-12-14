@@ -69,7 +69,8 @@ const fmtPrice = (n: number) => (n >= 1 ? `$${n.toFixed(2)}` : n >= 0.01 ? `$${n
 
 export function alertMessage(wallet: string, f: Finding, explanation: string[] = []) {
   const t = f.token;
-  const exit = APP_URL ? `\n<a href="${APP_URL}/exit?mint=${t.mint}&wallet=${wallet}">Exit to USDC →</a>` : "";
+  const blink = `https://dial.to/?action=${encodeURIComponent(`solana-action:${APP_URL}/api/actions/exit?mint=${t.mint}`)}`;
+  const exit = APP_URL ? `\n<a href="${APP_URL}/exit?mint=${t.mint}&wallet=${wallet}">Exit to USDC →</a> · <a href="${blink}">⚡ Sell via Blink</a>` : "";
   const evidence = t.signals
     .flatMap((s) => s.evidence)
     .filter((e) => e.href)

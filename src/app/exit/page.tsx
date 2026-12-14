@@ -234,7 +234,18 @@ function Exit() {
                   {!connected ? (
                     <div className="flex flex-col gap-2">
                       <ConnectButton primary onConnected={setConnected} label="Connect the wallet to sell" />
-                      <p className="text-[12px] text-ink-subtle">You sign the sale in your own wallet. Exit Sentinel never holds your funds.</p>
+                      <p className="text-[12px] text-ink-subtle">
+                        You sign the sale in your own wallet. Exit Sentinel never holds your funds. Or{" "}
+                        <a
+                          className="text-primary hover:underline"
+                          target="_blank"
+                          rel="noreferrer"
+                          href={`https://dial.to/?action=${encodeURIComponent(`solana-action:${typeof window !== "undefined" ? window.location.origin : ""}/api/actions/exit?mint=${mint}`)}`}
+                        >
+                          sell from any wallet with a Blink ⚡
+                        </a>
+                        .
+                      </p>
                     </div>
                   ) : wrongWallet ? (
                     <p className="rounded-lg bg-danger-fill px-4 py-3 text-[13px] text-on-danger">
