@@ -204,3 +204,20 @@ export async function tokenPrices(mints: string[]): Promise<Record<string, numbe
   for (const [k, v] of Object.entries(r.data?.attributes?.token_prices ?? {})) if (v && Number(v) > 0) out[k] = Number(v);
   return out;
 }
+
+export type PoolTrade = { at: string; tx: string; from: string; sold: boolean; volumeUsd: number };
+
+/** A pool's recent trades (last 24h, up to 300), optionally only those above `minUsd`. `sold` = the token was sold. */
+export async function poolTrades(pool: string, mint: string, minUsd = 0): Promise<PoolTrade[]> {
+  type Raw = { attributes: { block_timestamp: string; tx_hash: string; tx_from_address: string; from_token_address: string; volume_in_usd: string; is_anomalous?: boolean } };
+  const r = await cg<{ data: Raw[] }>(`/onchain/networks/${NET}/pools/${pool}/trades`, minUsd > 0 ? { trade_volume_in_usd_greater_than: minUsd } : {});
+  return (r.data ?? [])
+    .filter((t) => !t.attributes.is_anomalous)
+    .map((t) => ({
+      at: t.attributes.block_timestamp,
+      tx: t.attributes.tx_hash,
+      from: t.attributes.tx_from_address,
+      sold: t.attributes.from_token_address === mint,
+      volumeUsd: Number(t.attributes.volume_in_usd),
+    }));
+}

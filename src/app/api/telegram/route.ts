@@ -13,6 +13,7 @@ import { del, getJson, sadd, setJson, srem, type Sub } from "@/lib/store";
 import { send, tg, typing } from "@/lib/telegram";
 import { baselineHoldings, diff, summaryMessage } from "@/lib/alerts";
 import { HELP, short, tokenReport, walletReport } from "@/lib/bot-messages";
+import { explainMove, explanationLines } from "@/lib/explain";
 
 export const maxDuration = 60;
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -69,7 +70,11 @@ async function addressMessage(chat: string, address: string) {
     () => false,
   );
   if (!isToken) return walletMessage(chat, address);
-  const { html, buttons } = tokenReport(await scanToken(address));
+  const t = await scanToken(address);
+  // Explain the recent trading whenever the token is moving or flagged.
+  const moving = t.facts.priceChange && (Math.abs(t.facts.priceChange.h1) >= 5 || Math.abs(t.facts.priceChange.h24) >= 15);
+  const ex = moving || t.signals.length ? await explainMove(t).catch(() => null) : null;
+  const { html, buttons } = tokenReport(t, ex ? explanationLines(ex) : []);
   return send(chat, html, buttons);
 }
 

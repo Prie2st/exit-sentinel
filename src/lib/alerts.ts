@@ -10,6 +10,7 @@
 // reported, with a warning when it looks like a scam airdrop.
 
 import "server-only";
+import { explainMove, explanationLines } from "./explain";
 import { findIncoming, incomingMessage, type SnapshotWithTime } from "./incoming";
 import { scanWallet } from "./risk";
 import { snapshot, type Snapshot } from "./solana";
@@ -46,7 +47,7 @@ export function diff(tokens: TokenRisk[], seen: Record<string, SeenToken> | null
   return { findings, next };
 }
 
-export function alertMessage(wallet: string, f: Finding) {
+export function alertMessage(wallet: string, f: Finding, explanation: string[] = []) {
   const t = f.token;
   const exit = APP_URL ? `\n<a href="${APP_URL}/exit?mint=${t.mint}&wallet=${wallet}">Exit to USDC →</a>` : "";
   const evidence = t.signals
@@ -58,6 +59,7 @@ export function alertMessage(wallet: string, f: Finding) {
   return [
     `⚠️ <b>${esc(t.symbol)}</b> in ${short(wallet)} (you hold ${usd(t.valueUsd)})`,
     ...f.lines,
+    ...explanation,
     evidence ? `Evidence: ${evidence}` : "",
     exit,
   ]
@@ -104,7 +106,8 @@ export async function runWatch(budgetMs = 50_000) {
         const key = `seen:${chat}:${wallet}`;
         const { findings, next } = diff(scan.tokens, await getJson<Record<string, SeenToken>>(key));
         for (const f of findings) {
-          await send(chat, alertMessage(wallet, f));
+          const ex = await explainMove(f.token).catch(() => null);
+          await send(chat, alertMessage(wallet, f, ex ? explanationLines(ex) : []));
           sent++;
         }
         await setJson(key, next);

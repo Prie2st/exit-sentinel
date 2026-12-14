@@ -75,7 +75,7 @@ export function walletReport(scan: WalletScan, appUrl: string, watching: boolean
 }
 
 /** One token, checked on its own (e.g. before buying). */
-export function tokenReport(t: TokenRisk): { html: string; buttons: Button[][] } {
+export function tokenReport(t: TokenRisk, explanation: string[] = []): { html: string; buttons: Button[][] } {
   const f = t.facts;
   const lines = [`🔎 <b>${esc(t.symbol)}</b>${t.name && t.name !== t.symbol ? ` (${esc(t.name)})` : ""}`, `${LEVEL[t.level].icon} <b>${LEVEL[t.level].label}</b>`, ""];
   const market: string[] = [];
@@ -101,6 +101,7 @@ export function tokenReport(t: TokenRisk): { html: string; buttons: Button[][] }
   } else {
     lines.push("None of the checks found a problem right now (creator selling, holders leaving, unlocked liquidity, freeze or mint powers, concentration, sell pressure). Always check again before buying more.");
   }
+  if (explanation.length) lines.push("", ...explanation);
   if (t.error) lines.push(`<i>${esc(t.error)}</i>`);
 
   const buttons: Button[][] = [];

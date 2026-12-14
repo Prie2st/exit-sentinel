@@ -223,6 +223,7 @@ export async function scanToken(mint: string, row?: Pick<BalanceRow, "balance" |
       creatorHoldingPct: creatorPct,
       mainPool: main ? { address: main.address, name: main.name, dex: main.dex } : null,
       program: traps?.program ?? null,
+      topHolders: (top ?? []).filter((h) => !h.label || !/lp|pool|raydium|orca|meteora|pump/i.test(h.label)).slice(0, 10).map((h) => ({ address: h.address, pct: h.percentage })),
     },
     error: !info && !pools ? "CoinGecko returned no data for this token." : undefined,
   };
