@@ -198,6 +198,21 @@ export async function scanToken(mint: string, row?: Pick<BalanceRow, "balance" |
     add({ id: "no-pools", severity: "high", title: "No market to sell into", detail: "CoinGecko finds no trading pool for this token.", evidence: [] });
   }
 
+  // Tokenized stocks keep "freeze", "take back" and "pause" powers for legal compliance,
+  // so for them these are context, not an emergency. Names can be faked, so we say so.
+  const security = /\b(x?stocks?|securities|tokenized|prestocks?|etf|common stock|ordinary shares)\b/i.test(`${info?.name ?? row?.name ?? ""}`);
+  if (security) {
+    for (const [i, sig] of signals.entries()) {
+      if (sig.id === "permanent-delegate" || sig.id === "pausable" || sig.id === "freeze") {
+        signals[i] = {
+          ...sig,
+          severity: "medium",
+          detail: `${sig.detail} This looks like a tokenized stock, whose issuer keeps this power for legal reasons, so you're trusting the issuer. If you don't recognise the issuer, treat it as a serious red flag.`,
+        };
+      }
+    }
+  }
+
   signals.sort((a, b) => SEVERITY_RANK[b.severity] - SEVERITY_RANK[a.severity]);
   const level: Severity = signals[0]?.severity ?? "low";
 

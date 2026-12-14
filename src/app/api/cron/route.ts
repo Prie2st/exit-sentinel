@@ -10,6 +10,6 @@ export async function GET(request: Request) {
   if (!process.env.CRON_SECRET || request.headers.get("authorization") !== `Bearer ${process.env.CRON_SECRET}`) return new Response("forbidden", { status: 403 });
   if (!storeConfigured() || !telegramConfigured()) return Response.json({ ok: false, error: "Alerts aren't configured." }, { status: 503 });
   const ua = request.headers.get("user-agent") ?? "";
-  const source = /cron-job\.org/i.test(ua) ? "cron-job.org" : /vercel-cron/i.test(ua) ? "Vercel Cron" : /curl/i.test(ua) ? "GitHub Actions" : "manual";
+  const source = /cron-job\.org/i.test(ua) ? "cron-job.org" : /vercel-cron/i.test(ua) ? "Vercel Cron" : /github-actions/i.test(ua) ? "GitHub Actions" : "manual";
   return Response.json({ ok: true, ...(await runWatch(50_000, source)) });
 }
