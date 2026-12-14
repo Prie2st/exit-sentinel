@@ -2,6 +2,7 @@
 // checked before buying. Pure formatting (no I/O), so it can be tested offline.
 
 import { SEVERITY_RANK, type Severity, type TokenRisk, type WalletScan } from "./types";
+import type { TokenProfile } from "./token-profile";
 import type { Button } from "./telegram";
 
 const MAX_CHARS = 3800; // Telegram's limit is 4096; leave room for the footer.
@@ -85,11 +86,48 @@ export function walletReport(
 }
 
 /** One token, checked on its own (e.g. before buying). */
-export function tokenReport(t: TokenRisk, explanation: string[] = []): { html: string; buttons: Button[][] } {
+const big = (n: number) => (n >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(1)}k` : `$${n.toFixed(0)}`);
+const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "?");
+const ageText = (d: number) => (d < 1 ? `${Math.max(1, Math.round(d * 24))} hours` : d < 60 ? `${Math.round(d)} days` : d < 730 ? `${Math.round(d / 30)} months` : `${(d / 365).toFixed(1)} years`);
+
+/** The token's story from CoinGecko, as short Telegram lines. */
+export function historyLines(p: TokenProfile): string[] {
+  const h = p.history;
+  const out: string[] = ["<b>History</b>"];
+  if (h.ageDays !== null)
+    out.push(
+      `📅 First traded ${ageText(h.ageDays)} ago (${day(h.firstSeen)})` +
+        (h.launchpad ? (h.launchpad.graduated ? `, left its launchpad ${day(h.launchpad.graduatedAt)}` : `, still on its launchpad (${Math.round(h.launchpad.progressPct ?? 0)}%)`) : ""),
+    );
+  if (h.peak && h.fromPeakPct !== null) out.push(`🏔 Peak ${price(h.peak.priceUsd)} on ${day(h.peak.date)}: now <b>${pct(h.fromPeakPct)}</b> from it`);
+  const ch = [h.change.d1 !== null ? `24h ${pct(h.change.d1)}` : "", h.change.d7 !== null ? `7d ${pct(h.change.d7)}` : "", h.change.d30 !== null ? `30d ${pct(h.change.d30)}` : ""].filter(Boolean);
+  if (ch.length) out.push(`📈 ${ch.join(" · ")}`);
+  if (h.biggestDay) out.push(`💥 Worst day: ${pct(h.biggestDay.changePct)} on ${day(h.biggestDay.date)}`);
+  const m = p.market;
+  const mk = [m.marketCapUsd ? `Market cap ${big(m.marketCapUsd)}` : "", m.volume24hUsd ? `24h volume ${big(m.volume24hUsd)}` : "", p.about.marketCapRank ? `rank #${p.about.marketCapRank}` : ""].filter(Boolean);
+  if (mk.length) out.push(`💰 ${mk.join(" · ")}`);
+  if (p.topTradersProfitUsd && p.topTradersProfitUsd > 1000)
+    out.push(`🤑 Top 10 traders already took ${big(p.topTradersProfitUsd)} profit${p.traders.some((t) => t.isCreator) ? " (the creator is one of them)" : ""}`);
+  if (p.about.gtScore !== null) out.push(`🦎 GeckoTerminal score ${Math.round(p.about.gtScore)}/100`);
+  const socials = [
+    p.about.twitter ? `<a href="https://x.com/${encodeURIComponent(p.about.twitter)}">X</a>` : "",
+    p.about.telegram ? `<a href="https://t.me/${encodeURIComponent(p.about.telegram)}">Telegram</a>` : "",
+    p.about.coingeckoId ? `<a href="https://www.coingecko.com/en/coins/${encodeURIComponent(p.about.coingeckoId)}">CoinGecko</a>` : "",
+  ].filter(Boolean);
+  out.push(socials.length ? `🔗 ${socials.join(" · ")}` : "🔗 No website or socials listed");
+  return out;
+}
+
+export function tokenReport(
+  t: TokenRisk,
+  explanation: string[] = [],
+  extra?: { history: string[]; priceUsd: number | null; fullUrl: string | null },
+): { html: string; buttons: Button[][] } {
   const f = t.facts;
   const lines = [`🔎 <b>${esc(t.symbol)}</b>${t.name && t.name !== t.symbol ? ` (${esc(t.name)})` : ""}`, `${LEVEL[t.level].icon} <b>${LEVEL[t.level].label}</b>`, ""];
   const market: string[] = [];
-  if (t.priceUsd) market.push(`Price ${price(t.priceUsd)}`);
+  const priceNow = t.priceUsd ?? extra?.priceUsd ?? null;
+  if (priceNow) market.push(`Price ${price(priceNow)}`);
   if (f.priceChange) market.push(`1h ${pct(f.priceChange.h1)}`, `24h ${pct(f.priceChange.h24)}`);
   if (market.length) lines.push(market.join(" · "));
   if (f.liquidityUsd !== null) lines.push(`Liquidity ${usd(f.liquidityUsd)}` + (f.lockedLiquidityPct !== null ? ` (${Math.round(f.lockedLiquidityPct)}% locked)` : ""));
@@ -102,6 +140,7 @@ export function tokenReport(t: TokenRisk, explanation: string[] = []): { html: s
   if (f.top10Pct !== null) lines.push(`Top 10 wallets own ${f.top10Pct.toFixed(0)}%`);
   if (f.creator) lines.push(`Creator <code>${short(f.creator)}</code>` + (f.creatorHoldingPct !== null ? ` holds ${f.creatorHoldingPct.toFixed(1)}%` : ""));
 
+  if (extra?.history.length) lines.push("", ...extra.history);
   lines.push("");
   if (t.signals.length) {
     lines.push("<b>Warnings</b>");
@@ -115,6 +154,7 @@ export function tokenReport(t: TokenRisk, explanation: string[] = []): { html: s
   if (t.error) lines.push(`<i>${esc(t.error)}</i>`);
 
   const buttons: Button[][] = [];
+  if (extra?.fullUrl) buttons.push([{ text: "📊 Full history and charts", url: extra.fullUrl }]);
   if (f.mainPool) buttons.push([{ text: `Chart: ${f.mainPool.name}`.slice(0, 60), url: `https://www.geckoterminal.com/solana/pools/${f.mainPool.address}` }]);
   return { html: lines.join("\n").replace(/\n{3,}/g, "\n\n").slice(0, 4000), buttons };
 }
@@ -123,7 +163,7 @@ export const HELP = [
   "<b>Exit Sentinel</b> warns you before a token in your wallet turns into a loss.",
   "",
   "• <b>Paste a wallet address</b> for a full risk report on every token in it, then tap 🔔 to get alerts: when a token turns dangerous, and when anyone sends the wallet tokens, NFTs or SOL (with a warning if it looks like a scam airdrop).",
-  "• <b>Paste a token address</b> to check a token before you buy: is the creator selling, are holders leaving, can the liquidity be pulled?",
+  "• <b>Paste a token address</b> to check it before you buy: its history (age, peak and fall, who already took profit), and whether the creator is selling, holders are leaving or the liquidity can be pulled.",
   "",
   "/status: check my watched wallets now",
   "/list: wallets I'm watching",

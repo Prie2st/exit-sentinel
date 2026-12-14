@@ -6,19 +6,24 @@ import type { Wallet } from "@wallet-standard/base";
 import { connectWallet, onWalletsChange, solanaWallets, type Connected } from "@/lib/wallet";
 import type { Severity } from "@/lib/types";
 
-export function SiteHeader({ active }: { active?: "scan" | "alerts" | "activity" }) {
+export function SiteHeader({ active }: { active?: "scan" | "token" | "alerts" | "activity" }) {
   const link = (on: boolean) =>
     `whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] leading-5 sm:px-2.5 sm:text-[14px] ${on ? "bg-surface-2 text-ink-strong" : "text-ink-subtle hover:text-ink-strong"}`;
   return (
     <header className="border-b border-hairline">
       <div className="mx-auto flex h-14 w-full max-w-[1120px] items-center justify-between gap-3 px-4 sm:px-6">
-        <Link href="/" className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[15px] font-medium tracking-[-0.01em] text-ink-strong">
+        <Link href="/" aria-label="Exit Sentinel home" className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[15px] font-medium tracking-[-0.01em] text-ink-strong">
           <Mark />
-          Exit Sentinel
+          <span className="hidden sm:inline">Exit Sentinel</span>
         </Link>
         <nav className="flex items-center gap-0.5 sm:gap-1" aria-label="Main">
           <Link href="/" className={link(active === "scan")} aria-current={active === "scan" ? "page" : undefined}>
-            Scan wallet
+            <span className="sm:hidden">Scan</span>
+            <span className="hidden sm:inline">Scan wallet</span>
+          </Link>
+          <Link href="/token" className={link(active === "token")} aria-current={active === "token" ? "page" : undefined}>
+            <span className="sm:hidden">Token</span>
+            <span className="hidden sm:inline">Check token</span>
           </Link>
           <Link href="/alerts" className={link(active === "alerts")} aria-current={active === "alerts" ? "page" : undefined}>
             Alerts

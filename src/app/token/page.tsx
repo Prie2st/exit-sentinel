@@ -1,0 +1,388 @@
+"use client";
+
+// /token: check a token before you buy it. Its story from CoinGecko (age, launch,
+// peak and fall, holders, who made money) plus the full risk scan.
+
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { LevelBadge, LEVEL, shortAddr, signedPct, SiteFooter, SiteHeader, Spinner, TokenIcon, usd } from "@/components/ui";
+import type { TokenProfile } from "@/lib/token-profile";
+import { SEVERITY_RANK } from "@/lib/types";
+
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const EXAMPLES = [
+  { label: "A pump.fun meme coin", mint: "B34nXKzCgsJb9ChLuSHPRpXLE3WFSWyeT8Cqkzzmpump" },
+  { label: "BONK", mint: "DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263" },
+];
+
+const price = (n: number | null) => (n === null ? "–" : n >= 1 ? `$${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}` : n >= 0.01 ? `$${n.toFixed(4)}` : `$${n.toPrecision(3)}`);
+const big = (n: number | null) =>
+  n === null ? "–" : n >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(1)}k` : `$${n.toFixed(0)}`;
+const date = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "–");
+const age = (d: number | null) => (d === null ? "unknown" : d < 1 ? `${Math.max(1, Math.round(d * 24))} hours` : d < 60 ? `${Math.round(d)} days` : d < 730 ? `${Math.round(d / 30)} months` : `${(d / 365).toFixed(1)} years`);
+
+export default function TokenPage() {
+  return (
+    <Suspense fallback={null}>
+      <TokenCheck />
+    </Suspense>
+  );
+}
+
+function TokenCheck() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const [input, setInput] = useState(params.get("mint") ?? "");
+  const [p, setP] = useState<TokenProfile | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async (mint: string) => {
+    setError(null);
+    setLoading(true);
+    setP(null);
+    try {
+      const r = await (await fetch(`/api/profile?mint=${mint}`)).json();
+      if (r.error) throw new Error(r.error);
+      setP(r);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const m = params.get("mint");
+    if (m && BASE58.test(m)) {
+      setInput(m);
+      load(m);
+    }
+  }, [params, load]);
+
+  const go = (mint: string) => {
+    const m = mint.trim();
+    if (!BASE58.test(m)) return setError("That doesn't look like a Solana token address.");
+    router.push(`/token?mint=${m}`);
+  };
+
+  return (
+    <>
+      <SiteHeader active="token" />
+      <main className="mx-auto w-full max-w-[1120px] px-4 sm:px-6">
+        <section className="pt-12 sm:pt-16">
+          <h1 className="text-[32px] font-semibold leading-tight tracking-[-0.02em] text-ink-strong sm:text-[40px]">Check a token before you buy</h1>
+          <p className="mt-3 max-w-[680px] text-[15px] leading-6 text-ink-subtle">
+            Its whole story from CoinGecko: when it launched, how high it went and how far it fell, who holds it, who already made money on it, and every warning sign,
+            including traps read straight from Solana.
+          </p>
+          <form
+            className="mt-6 flex max-w-[760px] flex-col gap-2 sm:flex-row"
+            onSubmit={(e) => {
+              e.preventDefault();
+              go(input);
+            }}
+          >
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Paste a token address (contract)"
+              aria-label="Token address"
+              className="addr h-10 min-w-0 flex-1 rounded-control border border-hairline-strong bg-canvas px-3 text-[14px] text-ink-strong outline-none focus:border-primary"
+            />
+            <button type="submit" className="h-10 rounded-control bg-primary px-4 text-[14px] font-medium text-on-primary hover:bg-primary-hover">
+              Check token
+            </button>
+          </form>
+          <p className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-ink-subtle">
+            Try:
+            {EXAMPLES.map((x) => (
+              <button key={x.mint} onClick={() => go(x.mint)} className="rounded-full border border-hairline px-3 py-1 text-ink hover:bg-surface-2">
+                {x.label}
+              </button>
+            ))}
+          </p>
+        </section>
+
+        {loading && (
+          <p className="mt-8 flex items-center gap-2 text-[14px] text-ink-subtle">
+            <Spinner /> Gathering its history from CoinGecko and checking it on Solana…
+          </p>
+        )}
+        {error && (
+          <p className="mt-6 rounded-lg bg-danger-fill px-4 py-3 text-[13px] text-on-danger" role="alert">
+            {error}
+          </p>
+        )}
+        {p && !loading && <Profile p={p} />}
+      </main>
+      <SiteFooter />
+    </>
+  );
+}
+
+/** The plain-English "before you buy" points, most important first. */
+function keyFacts(p: TokenProfile): { tone: "bad" | "warn" | "ok"; text: string }[] {
+  const out: { tone: "bad" | "warn" | "ok"; text: string }[] = [];
+  const h = p.history;
+  for (const s of p.risk.signals.filter((s) => SEVERITY_RANK[s.severity] >= SEVERITY_RANK.high).slice(0, 3)) out.push({ tone: "bad", text: `${s.title}. ${s.detail}` });
+  if (h.ageDays !== null) {
+    const lp = h.launchpad?.graduated ? `, and left its launchpad on ${date(h.launchpad.graduatedAt)}` : h.launchpad ? `, and is still on its launchpad (${Math.round(h.launchpad.progressPct ?? 0)}% to graduating)` : "";
+    out.push({ tone: h.ageDays < 7 ? "warn" : "ok", text: `It first traded ${age(h.ageDays)} ago (${date(h.firstSeen)})${lp}.${h.ageDays < 7 ? " Very new tokens are the most likely to collapse." : ""}` });
+  }
+  if (h.peak && h.fromPeakPct !== null) {
+    const down = -h.fromPeakPct;
+    out.push({
+      tone: down >= 70 ? "bad" : down >= 40 ? "warn" : "ok",
+      text: down > 1 ? `It's ${down.toFixed(0)}% below its peak of ${price(h.peak.priceUsd)} on ${date(h.peak.date)}.` : `It's at or near its all-time high (${price(h.peak.priceUsd)}).`,
+    });
+  }
+  if (h.biggestDay) out.push({ tone: "warn", text: `Its worst day fell ${Math.abs(h.biggestDay.changePct).toFixed(0)}% (${date(h.biggestDay.date)}).` });
+  if (p.topTradersProfitUsd && p.topTradersProfitUsd > 1000)
+    out.push({ tone: "warn", text: `Its 10 most profitable traders have already taken ${big(p.topTradersProfitUsd)} in profit${p.traders.some((t) => t.isCreator) ? ", including the creator" : ""}. Late buyers are often their exit.` });
+  if (p.holders.top10Pct !== null) out.push({ tone: p.holders.top10Pct >= 50 ? "bad" : p.holders.top10Pct >= 30 ? "warn" : "ok", text: `The 10 largest wallets hold ${p.holders.top10Pct.toFixed(0)}% of the supply (pools included).` });
+  if (p.holders.change7dPct !== null && Math.abs(p.holders.change7dPct) >= 1)
+    out.push({ tone: p.holders.change7dPct < -3 ? "warn" : "ok", text: `Holders ${p.holders.change7dPct < 0 ? "fell" : "grew"} ${Math.abs(p.holders.change7dPct).toFixed(1)}% this week, to ${p.holders.count?.toLocaleString("en-US")}.` });
+  if (p.market.liquidityUsd !== null && p.market.liquidityUsd < 20_000) out.push({ tone: "bad", text: `Only ${big(p.market.liquidityUsd)} of liquidity: even a small sale moves the price a lot.` });
+  if (!p.about.twitter && !p.about.websites.length && !p.about.telegram) out.push({ tone: "warn", text: "No website or social accounts are listed for it." });
+  return out.slice(0, 8);
+}
+
+function Profile({ p }: { p: TokenProfile }) {
+  const facts = keyFacts(p);
+  const rest = p.risk.signals;
+  return (
+    <section className="mt-10">
+      <div className="flex flex-wrap items-center gap-3">
+        <TokenIcon image={p.image} symbol={p.symbol} size={44} />
+        <div className="min-w-0">
+          <h2 className="flex flex-wrap items-center gap-2 text-[24px] font-semibold leading-tight tracking-[-0.02em] text-ink-strong">
+            {p.name} <span className="text-[16px] font-normal text-ink-subtle">{p.symbol}</span> <LevelBadge level={p.risk.level} />
+          </h2>
+          <p className="addr mt-0.5 text-[12px] text-ink-subtle">{p.mint}</p>
+        </div>
+      </div>
+
+      {/* Before you buy */}
+      <div className="mt-6 rounded-lg border border-hairline p-5">
+        <h3 className="text-[15px] font-semibold text-ink-strong">Before you buy</h3>
+        <ul className="mt-3 space-y-2">
+          {facts.map((f, i) => (
+            <li key={i} className="flex gap-3 text-[14px] leading-6 text-ink">
+              <span className={`mt-2 h-2 w-2 shrink-0 rounded-full ${f.tone === "bad" ? "bg-danger" : f.tone === "warn" ? "bg-[#d97706]" : "bg-success"}`} aria-hidden />
+              {f.text}
+            </li>
+          ))}
+        </ul>
+      </div>
+
+      {/* Market */}
+      <div className="mt-6 grid grid-cols-2 overflow-hidden rounded-lg border border-hairline sm:grid-cols-3 lg:grid-cols-6">
+        <Stat k="Price" v={price(p.market.priceUsd)} />
+        <Stat k="Market cap" v={big(p.market.marketCapUsd)} sub={p.about.marketCapRank ? `rank #${p.about.marketCapRank}` : undefined} />
+        <Stat k="Volume, 24h" v={big(p.market.volume24hUsd)} />
+        <Stat k="Liquidity" v={big(p.market.liquidityUsd)} sub={`${p.market.pools} pool${p.market.pools === 1 ? "" : "s"}`} />
+        <Stat k="Holders" v={p.holders.count?.toLocaleString("en-US") ?? "–"} />
+        <Stat k="GeckoTerminal score" v={p.about.gtScore !== null ? `${Math.round(p.about.gtScore)}/100` : "–"} sub={p.about.gtVerified ? "info verified" : undefined} />
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+        {/* History */}
+        <div className="rounded-lg border border-hairline p-5">
+          <h3 className="text-[15px] font-semibold text-ink-strong">Price history</h3>
+          <PriceChart daily={p.history.daily} />
+          <dl className="num mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-[13px] sm:grid-cols-3">
+            <Fact k="24 hours" v={signedPct(p.history.change.d1)} />
+            <Fact k="7 days" v={signedPct(p.history.change.d7)} />
+            <Fact k="30 days" v={signedPct(p.history.change.d30)} />
+            <Fact k="Peak" v={p.history.peak ? `${price(p.history.peak.priceUsd)} · ${date(p.history.peak.date)}` : "–"} />
+            <Fact k="From peak" v={p.history.fromPeakPct !== null ? signedPct(p.history.fromPeakPct) : "–"} />
+            <Fact k="Low" v={p.history.low ? `${price(p.history.low.priceUsd)} · ${date(p.history.low.date)}` : "–"} />
+            <Fact k="First traded" v={date(p.history.firstSeen)} />
+            <Fact k="Age" v={age(p.history.ageDays)} />
+            <Fact k="Launchpad" v={p.history.launchpad ? (p.history.launchpad.graduated ? `graduated ${date(p.history.launchpad.graduatedAt)}` : `${Math.round(p.history.launchpad.progressPct ?? 0)}% to graduating`) : "–"} />
+          </dl>
+        </div>
+
+        {/* Holders + traders */}
+        <div className="flex flex-col gap-6">
+          <div className="rounded-lg border border-hairline p-5">
+            <h3 className="text-[15px] font-semibold text-ink-strong">Who holds it</h3>
+            <HolderBar h={p.holders} />
+          </div>
+          <div className="rounded-lg border border-hairline p-5">
+            <h3 className="text-[15px] font-semibold text-ink-strong">Who already made money</h3>
+            {p.traders.length ? (
+              <ul className="mt-3 divide-y divide-hairline text-[13px]">
+                {p.traders.map((t) => (
+                  <li key={t.address} className="flex items-center justify-between gap-3 py-2">
+                    <a href={`https://solscan.io/account/${t.address}`} target="_blank" rel="noreferrer" className="addr text-primary hover:underline">
+                      {shortAddr(t.address)}
+                      {t.isCreator && <span className="ml-1.5 rounded-sm bg-danger-fill px-1.5 text-[11px] text-on-danger">creator</span>}
+                    </a>
+                    <span className="num text-ink-subtle">
+                      {t.buys} buys · {t.sells} sells
+                    </span>
+                    <span className={`num font-medium ${t.profitUsd >= 0 ? "text-success" : "text-danger"}`}>{t.profitUsd >= 0 ? "+" : "−"}{big(Math.abs(t.profitUsd))}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-2 text-[13px] text-ink-subtle">CoinGecko has no trader data for this token.</p>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Warnings */}
+      <div className="mt-6 rounded-lg border border-hairline p-5">
+        <h3 className="text-[15px] font-semibold text-ink-strong">All checks</h3>
+        {rest.length ? (
+          <ul className="mt-3 space-y-3">
+            {rest.map((s) => (
+              <li key={s.id} className="flex gap-3">
+                <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${LEVEL[s.severity].dot}`} aria-hidden />
+                <div className="min-w-0">
+                  <p className="text-[14px] font-medium text-ink-strong">{s.title}</p>
+                  <p className="text-[14px] text-ink">{s.detail}</p>
+                  {s.evidence.some((e) => e.href) && (
+                    <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[12px]">
+                      {s.evidence
+                        .filter((e) => e.href)
+                        .map((e) => (
+                          <a key={e.label + e.href} href={e.href} target="_blank" rel="noreferrer" className="text-primary-hover hover:underline">
+                            {e.label} ↗
+                          </a>
+                        ))}
+                    </p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-[14px] text-ink">
+            No red flags: the creator isn&apos;t selling, the issuer can&apos;t freeze, tax or take tokens, and liquidity and holders look stable. That&apos;s not a promise
+            it will go up.
+          </p>
+        )}
+      </div>
+
+      {/* About */}
+      <div className="mt-6 rounded-lg border border-hairline p-5">
+        <h3 className="text-[15px] font-semibold text-ink-strong">About</h3>
+        {p.about.description && <p className="mt-2 max-w-[760px] whitespace-pre-line text-[14px] leading-6 text-ink">{p.about.description}</p>}
+        {p.about.categories.length > 0 && (
+          <p className="mt-3 flex flex-wrap gap-1.5">
+            {p.about.categories.map((c) => (
+              <span key={c} className="rounded-sm bg-surface-2 px-2 py-0.5 text-[12px] text-ink">
+                {c}
+              </span>
+            ))}
+          </p>
+        )}
+        <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
+          {p.about.websites.map((w) => (
+            <Ext key={w} href={w} label={w.replace(/^https?:\/\//, "")} />
+          ))}
+          {p.about.twitter && <Ext href={`https://x.com/${p.about.twitter}`} label={`@${p.about.twitter}`} />}
+          {p.about.telegram && <Ext href={`https://t.me/${p.about.telegram}`} label="Telegram" />}
+          {p.about.discord && <Ext href={p.about.discord} label="Discord" />}
+          {p.about.coingeckoId && <Ext href={`https://www.coingecko.com/en/coins/${p.about.coingeckoId}`} label="CoinGecko" />}
+          {p.risk.facts.mainPool && <Ext href={`https://www.geckoterminal.com/solana/pools/${p.risk.facts.mainPool.address}`} label="Chart on GeckoTerminal" />}
+          <Ext href={`https://solscan.io/token/${p.mint}`} label="Solscan" />
+        </p>
+        <p className="mt-4 text-[12px] text-ink-subtle">
+          Checked {new Date(p.checkedAt).toLocaleString("en-GB")}. Links come from the token&apos;s own listing; anyone can add a website, so judge them with care. Data by CoinGecko API.
+        </p>
+      </div>
+    </section>
+  );
+}
+
+function PriceChart({ daily }: { daily: TokenProfile["history"]["daily"] }) {
+  if (daily.length < 2) return <p className="mt-3 text-[13px] text-ink-subtle">Not enough trading history to draw a chart yet.</p>;
+  const W = 640;
+  const H = 160;
+  const closes = daily.map((d) => d.close);
+  // Log scale so a 100x run-up and a 95% fall are both readable.
+  const ys = closes.map((c) => Math.log10(Math.max(c, 1e-12)));
+  const min = Math.min(...ys);
+  const max = Math.max(...ys);
+  const span = max - min || 1;
+  const pts = ys.map((y, i) => [(i / (ys.length - 1)) * W, H - 8 - ((y - min) / span) * (H - 16)] as const);
+  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
+  const peakI = ys.indexOf(max);
+  const up = closes.at(-1)! >= closes[0];
+  return (
+    <figure className="mt-3">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-40 w-full" preserveAspectRatio="none" role="img" aria-label="Daily closing price, log scale">
+        <path d={`${line} L${W},${H} L0,${H} Z`} fill={up ? "rgba(22,163,74,0.08)" : "rgba(217,45,32,0.08)"} />
+        <path d={line} fill="none" stroke={up ? "#16a34a" : "#d92d20"} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        <circle cx={pts[peakI][0]} cy={pts[peakI][1]} r="4" fill="#111" />
+      </svg>
+      <figcaption className="mt-1 flex justify-between text-[11px] text-ink-subtle">
+        <span>{date(new Date(daily[0].t * 1000).toISOString())}</span>
+        <span>daily close, log scale · ● peak close</span>
+        <span>today</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+function HolderBar({ h }: { h: TokenProfile["holders"] }) {
+  const parts = [
+    { k: "Top 10", v: h.top10Pct, c: "bg-danger" },
+    { k: "11–20", v: h.next10Pct, c: "bg-[#d97706]" },
+    { k: "21–40", v: h.next20Pct, c: "bg-[#eab308]" },
+    { k: "Everyone else", v: h.restPct, c: "bg-success" },
+  ].filter((x) => x.v !== null) as { k: string; v: number; c: string }[];
+  if (!parts.length) return <p className="mt-2 text-[13px] text-ink-subtle">No holder breakdown available.</p>;
+  return (
+    <>
+      <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-surface-2">
+        {parts.map((x) => (
+          <span key={x.k} className={x.c} style={{ width: `${x.v}%` }} />
+        ))}
+      </div>
+      <ul className="num mt-3 grid grid-cols-2 gap-1 text-[13px]">
+        {parts.map((x) => (
+          <li key={x.k} className="flex items-center gap-2 text-ink">
+            <span className={`h-2 w-2 rounded-full ${x.c}`} aria-hidden /> {x.k}: {x.v.toFixed(1)}%
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[12px] text-ink-subtle">
+        Share of supply held by the largest wallets (liquidity pools included).{" "}
+        {h.change24hPct !== null && `Holders ${signedPct(h.change24hPct)} in 24h${h.change7dPct !== null ? `, ${signedPct(h.change7dPct)} in 7 days` : ""}.`}
+      </p>
+    </>
+  );
+}
+
+function Stat({ k, v, sub }: { k: string; v: string; sub?: string }) {
+  return (
+    <div className="border-b border-r border-hairline px-4 py-3">
+      <p className="text-[12px] text-ink-subtle">{k}</p>
+      <p className="num mt-1 text-[18px] font-semibold tracking-[-0.01em] text-ink-strong">{v}</p>
+      {sub && <p className="text-[12px] text-ink-subtle">{sub}</p>}
+    </div>
+  );
+}
+
+function Fact({ k, v }: { k: string; v: string }) {
+  return (
+    <div>
+      <dt className="text-ink-subtle">{k}</dt>
+      <dd className="text-ink-strong">{v}</dd>
+    </div>
+  );
+}
+
+function Ext({ href, label }: { href: string; label: string }) {
+  return (
+    <a href={href} target="_blank" rel="noreferrer nofollow" className="text-primary hover:underline">
+      {label} ↗
+    </a>
+  );
+}

@@ -14,12 +14,13 @@ Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-ta
 1. **Scan** any wallet (paste it or connect). Every token except SOL and stablecoins gets a level, *Get out / High risk / Watch / No red flags*, and the reasons behind it, each with links to the evidence (creator wallet, the actual sale transactions, the pool).
 2. **Exit** a risky token to USDC. You choose 25%, 50% or all; Exit Sentinel gets a live Jupiter quote and shows what you'd receive, the minimum after slippage, and **how much the exit costs compared with CoinGecko's market price**. If selling everything at once is expensive, it says so and suggests selling in parts. You sign in your own wallet; nothing is ever held for you.
 3. **Watch.** Connect the wallet to Telegram in one click. Every 10 minutes the watcher re-checks it and messages you only about what's **new**: a fresh high or critical signal, liquidity down 30%+ since the last check, or holders down 5%+. The first check records a baseline, so you're not flooded on day one. It also tells you when **anyone sends the wallet something**: SOL, tokens or NFTs, with the sender, the value and a link to the transaction. Your own swaps are ignored, and arrivals that look like scam airdrops (links in the name, dust from lookalike addresses, fake prices) come with a plain-English warning.
-4. **Know why.** Every alert says what actually happened, from the trades on the token's main pool: how much was sold and bought in the last 2 hours, and who the biggest sellers were, named when it's **the creator** or **a top holder**, each linked to the transaction.
-5. **Exit from anywhere.** Every exit is also a **Solana Action (Blink)**: the alert's "⚡ Sell via Blink" link opens a card with the token's current risk and Sell 25% / 50% / All buttons that work in any Blink-aware wallet or site.
-6. **Clean up.** `/cleanup` finds token **approvals** (another address allowed to spend your tokens, a common way wallets are drained) and **empty token accounts** (each locks about 0.002 SOL). One transaction, tested on Solana first and signed in your wallet, revokes the approvals and closes the accounts, sending the SOL back to you.
-7. **Price drops and a morning digest.** Get an alert when a token falls 20% (or your own `/drop` level) from its high since you started watching, and a short morning summary of every watched wallet (`/digest`).
-8. **See it working.** [`/activity`](https://exitsentinel.vercel.app/activity) is the watcher's public log: every run, what triggered it, how many wallets it checked and what it sent. No wallets or chats are shown.
-9. **Ask the bot.** [@ExitSentinelBot](https://t.me/ExitSentinelBot) works on its own too: paste any wallet address for the full report (every token, each warning with its evidence, buttons to watch it or sell a risky token), or paste a token address to check it before you buy.
+4. **Check before you buy.** [`/token`](https://exitsentinel.vercel.app/token) (or paste a token into the bot) gives a token's whole story from CoinGecko: when it first traded and when it left its launchpad, its peak and how far it has fallen, its worst day, a price chart since launch, market cap and volume, how the supply is spread across holders and whether holders are leaving, the wallets that already took the most profit (flagging the creator), its GeckoTerminal score, categories and links, plus every risk check above. The top of the page sums it up in plain English: "It's 95% below its peak of $0.00499 on 24 Nov 2026."
+5. **Know why.** Every alert says what actually happened, from the trades on the token's main pool: how much was sold and bought in the last 2 hours, and who the biggest sellers were, named when it's **the creator** or **a top holder**, each linked to the transaction.
+6. **Exit from anywhere.** Every exit is also a **Solana Action (Blink)**: the alert's "⚡ Sell via Blink" link opens a card with the token's current risk and Sell 25% / 50% / All buttons that work in any Blink-aware wallet or site.
+7. **Clean up.** `/cleanup` finds token **approvals** (another address allowed to spend your tokens, a common way wallets are drained) and **empty token accounts** (each locks about 0.002 SOL). One transaction, tested on Solana first and signed in your wallet, revokes the approvals and closes the accounts, sending the SOL back to you.
+8. **Price drops and a morning digest.** Get an alert when a token falls 20% (or your own `/drop` level) from its high since you started watching, and a short morning summary of every watched wallet (`/digest`).
+9. **See it working.** [`/activity`](https://exitsentinel.vercel.app/activity) is the watcher's public log: every run, what triggered it, how many wallets it checked and what it sent. No wallets or chats are shown.
+10. **Ask the bot.** [@ExitSentinelBot](https://t.me/ExitSentinelBot) works on its own too: paste any wallet address for the full report (every token, each warning with its evidence, buttons to watch it or sell a risky token), or paste a token address to check it before you buy.
 
 Real examples from testing: a meme-coin trader's $1,818 bag of FIONA was flagged as too large for its liquidity; the live exit quote confirmed selling it all would cost 6.9–14% versus the market. On fresh pump.fun launches the scan caught creators selling ($999 within hours, with links to each sale) while the price fell 47% in an hour.
 
@@ -61,6 +62,11 @@ All risk data comes from CoinGecko's onchain API (network `solana`):
 | Holders leaving | `GET /onchain/networks/solana/tokens/{address}/holders_chart` |
 | Is the creator selling? | `GET /onchain/networks/solana/wallets/{creator}/trades?token=…` (Analyst) |
 | "What happened": who sold, how much | `GET /onchain/networks/solana/pools/{address}/trades` |
+| Check before you buy: price, market cap, FDV, 24h volume, launchpad status | `GET /onchain/networks/solana/tokens/{address}` |
+| Check before you buy: price history since launch (peak, worst day, chart) | `GET /onchain/networks/solana/tokens/{address}/ohlcv/day` |
+| Check before you buy: who already made money | `GET /onchain/networks/solana/tokens/{address}/top_traders` |
+| Check before you buy: all-time high/low, rank, categories (listed coins) | `GET /coins/{id}` |
+| Check before you buy: description, socials, GeckoTerminal score, holder distribution | `GET /onchain/networks/solana/tokens/{address}/info` |
 | Value of tokens that arrive in a wallet | `GET /onchain/simple/networks/solana/token_price/{addresses}` |
 
 Requests are rate-limited, time out after 20s and retry dropped connections, so one slow call can't stall a scan. "Data by CoinGecko API" is shown on every page.
@@ -104,6 +110,7 @@ npm run dev
 src/lib/coingecko.ts      CoinGecko client and typed endpoint helpers
 src/lib/risk.ts           The risk engine: signals, severities, evidence
 src/lib/token-traps.ts    On-chain checks: Token-2022 traps, frozen accounts, sale simulation
+src/lib/token-profile.ts  Check before you buy: a token's history and market from CoinGecko
 src/lib/explain.ts        "What happened": who sold, from the pool's trades
 src/lib/incoming.ts       Arrivals of SOL, tokens and NFTs, with scam warnings
 src/lib/cleanup.ts        Approvals and empty accounts; builds the revoke/close transaction
@@ -115,11 +122,12 @@ src/lib/store.ts          Redis (Upstash REST or REDIS_URL): subscriptions, snap
 src/lib/telegram.ts       Telegram Bot API
 src/app/page.tsx          Scan a wallet
 src/app/exit/             Exit a token to USDC (with the sell test)
+src/app/token/            Check a token before you buy
 src/app/cleanup/          Revoke approvals, close empty accounts
 src/app/activity/         The watcher's public log
 src/app/alerts/           Connect Telegram
 src/app/actions.json/     Blink rules for Solana Actions
-src/app/api/*             scan, token, exit-quote, execute, cleanup, actions/exit, alerts, telegram, cron
+src/app/api/*             scan, token, profile, exit-quote, execute, cleanup, actions/exit, alerts, telegram, cron
 .github/workflows/watch.yml   Runs the watcher every 10 minutes
 ```
 

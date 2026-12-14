@@ -9,11 +9,12 @@
 // Buttons send callback data: w:<wallet> watch, u:<wallet> unwatch, r:<wallet> report.
 import { scanCleanup } from "@/lib/cleanup";
 import { tokenInfo } from "@/lib/coingecko";
-import { scanToken, scanWallet } from "@/lib/risk";
+import { scanWallet } from "@/lib/risk";
 import { del, getJson, getPrefs, sadd, setJson, setPrefs, srem, type Sub } from "@/lib/store";
 import { send, tg, typing } from "@/lib/telegram";
 import { baselineHoldings, diff, summaryMessage } from "@/lib/alerts";
-import { HELP, short, tokenReport, walletReport } from "@/lib/bot-messages";
+import { HELP, historyLines, short, tokenReport, walletReport } from "@/lib/bot-messages";
+import { tokenProfile } from "@/lib/token-profile";
 import { explainMove, explanationLines } from "@/lib/explain";
 
 export const maxDuration = 60;
@@ -72,11 +73,16 @@ async function addressMessage(chat: string, address: string) {
     () => false,
   );
   if (!isToken) return walletMessage(chat, address);
-  const t = await scanToken(address);
+  const profile = await tokenProfile(address);
+  const t = profile.risk;
   // Explain the recent trading whenever the token is moving or flagged.
   const moving = t.facts.priceChange && (Math.abs(t.facts.priceChange.h1) >= 5 || Math.abs(t.facts.priceChange.h24) >= 15);
   const ex = moving || t.signals.length ? await explainMove(t).catch(() => null) : null;
-  const { html, buttons } = tokenReport(t, ex ? explanationLines(ex) : []);
+  const { html, buttons } = tokenReport(t, ex ? explanationLines(ex) : [], {
+    history: historyLines(profile),
+    priceUsd: profile.market.priceUsd,
+    fullUrl: APP_URL ? `${APP_URL}/token?mint=${address}` : null,
+  });
   return send(chat, html, buttons);
 }
 

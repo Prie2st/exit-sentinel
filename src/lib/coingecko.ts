@@ -221,3 +221,108 @@ export async function poolTrades(pool: string, mint: string, minUsd = 0): Promis
       volumeUsd: Number(t.attributes.volume_in_usd),
     }));
 }
+
+// ---- Token profile ("check before you buy") ----
+
+export type TokenData = {
+  name: string;
+  symbol: string;
+  image_url: string | null;
+  coingecko_coin_id: string | null;
+  price_usd: string | null;
+  fdv_usd: string | null;
+  market_cap_usd: string | null;
+  total_reserve_in_usd: string | null;
+  volume_usd: { h24: string | null };
+  launchpad_details?: { graduation_percentage: number | null; completed: boolean; completed_at: string | null; migrated_destination_pool_address: string | null } | null;
+};
+
+/** Market data for a token: price, market cap, FDV, 24h volume, launchpad status. */
+export async function tokenData(mint: string): Promise<TokenData> {
+  const r = await cg<{ data: { attributes: TokenData } }>(`/onchain/networks/${NET}/tokens/${mint}`);
+  return r.data.attributes;
+}
+
+export type TokenInfoFull = TokenInfo & {
+  websites?: string[];
+  twitter_handle?: string | null;
+  telegram_handle?: string | null;
+  discord_url?: string | null;
+  description?: string | null;
+  categories?: string[];
+  gt_score_details?: Record<string, number> | null;
+  gt_verified?: boolean;
+  launchpad_details?: TokenData["launchpad_details"];
+  holders: { count: number | null; distribution_percentage: Record<string, string | null> | null } | null;
+};
+
+export async function tokenInfoFull(mint: string): Promise<TokenInfoFull> {
+  const r = await cg<{ data: { attributes: TokenInfoFull } }>(`/onchain/networks/${NET}/tokens/${mint}/info`);
+  return r.data.attributes;
+}
+
+/** Daily candles for a token across its pools: [unixSeconds, open, high, low, close, volumeUsd], newest first. */
+export async function tokenDailyCandles(mint: string, days = 180): Promise<number[][]> {
+  const r = await cg<{ data: { attributes: { ohlcv_list: number[][] } } }>(`/onchain/networks/${NET}/tokens/${mint}/ohlcv/day`, { limit: days });
+  return r.data?.attributes?.ohlcv_list ?? [];
+}
+
+export type TopTrader = { address: string; realizedPnlUsd: number; buys: number; sells: number };
+
+/** The wallets that made the most profit trading this token. */
+export async function topTraders(mint: string, n = 10): Promise<TopTrader[]> {
+  type Raw = { address: string; realized_pnl_usd: string | null; total_buy_count: number; total_sell_count: number };
+  const r = await cg<{ data: { attributes: { traders: Raw[] } } }>(`/onchain/networks/${NET}/tokens/${mint}/top_traders`, { sort: "realized_pnl_usd_desc" });
+  return (r.data?.attributes?.traders ?? []).slice(0, n).map((t) => ({ address: t.address, realizedPnlUsd: Number(t.realized_pnl_usd ?? 0), buys: t.total_buy_count, sells: t.total_sell_count }));
+}
+
+export type CoinListing = {
+  id: string;
+  marketCapRank: number | null;
+  categories: string[];
+  ath: number | null;
+  athDate: string | null;
+  athChangePct: number | null;
+  atl: number | null;
+  atlDate: string | null;
+  change7d: number | null;
+  change30d: number | null;
+  homepage: string | null;
+  watchlists: number | null;
+};
+
+/** The token's main CoinGecko listing, when it has one. */
+export async function coinListing(id: string): Promise<CoinListing> {
+  type Raw = {
+    id: string;
+    market_cap_rank: number | null;
+    categories: string[];
+    watchlist_portfolio_users?: number | null;
+    links?: { homepage?: string[] };
+    market_data?: {
+      ath?: { usd?: number };
+      ath_date?: { usd?: string };
+      ath_change_percentage?: { usd?: number };
+      atl?: { usd?: number };
+      atl_date?: { usd?: string };
+      price_change_percentage_7d?: number | null;
+      price_change_percentage_30d?: number | null;
+    };
+  };
+  const d = await cg<Raw>(`/coins/${id}`, { localization: false, tickers: false, community_data: false, developer_data: false, sparkline: false });
+  const m = d.market_data ?? {};
+  return {
+    id: d.id,
+    marketCapRank: d.market_cap_rank ?? null,
+    categories: d.categories ?? [],
+    ath: m.ath?.usd ?? null,
+    athDate: m.ath_date?.usd ?? null,
+    athChangePct: m.ath_change_percentage?.usd ?? null,
+    atl: m.atl?.usd ?? null,
+    atlDate: m.atl_date?.usd ?? null,
+    change7d: m.price_change_percentage_7d ?? null,
+    change30d: m.price_change_percentage_30d ?? null,
+    homepage: d.links?.homepage?.find((h) => h) ?? null,
+    watchlists: d.watchlist_portfolio_users ?? null,
+  };
+}
