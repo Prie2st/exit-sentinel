@@ -9,7 +9,7 @@
 // Buttons send callback data: w:<wallet> watch, u:<wallet> unwatch, r:<wallet> report.
 import { tokenInfo } from "@/lib/coingecko";
 import { scanToken, scanWallet } from "@/lib/risk";
-import { del, getJson, sadd, setJson, srem, type Sub } from "@/lib/store";
+import { del, getJson, getPrefs, sadd, setJson, setPrefs, srem, type Sub } from "@/lib/store";
 import { send, tg, typing } from "@/lib/telegram";
 import { baselineHoldings, diff, summaryMessage } from "@/lib/alerts";
 import { HELP, short, tokenReport, walletReport } from "@/lib/bot-messages";
@@ -99,6 +99,30 @@ async function onMessage(chat: string, text: string) {
   }
   if (BASE58.test(text)) return addressMessage(chat, text);
   if (command === "/help") return send(chat, HELP);
+  if (command === "/drop") {
+    const n = Number(text.split(/\s+/)[1]);
+    if (!Number.isFinite(n) || n < 5 || n > 90) {
+      const p = await getPrefs(chat);
+      return send(chat, `📉 You get an alert when a token falls <b>${p.drop}%</b> from its high since you started watching.\nChange it with e.g. <code>/drop 30</code> (5 to 90).`);
+    }
+    await setPrefs(chat, { drop: Math.round(n) });
+    return send(chat, `📉 Done: I'll alert you when a token you hold falls ${Math.round(n)}% from its high.`);
+  }
+  if (command === "/digest") {
+    const arg = (text.split(/\s+/)[1] ?? "").toLowerCase();
+    if (arg === "off") {
+      await setPrefs(chat, { digest: false });
+      return send(chat, "☀️ Morning digest turned off. <code>/digest on</code> to turn it back on.");
+    }
+    const hour = Number(arg);
+    if (arg === "on" || (arg !== "" && Number.isInteger(hour) && hour >= 0 && hour <= 23)) {
+      await setPrefs(chat, { digest: true, ...(arg === "on" ? {} : { digestHourUtc: hour }) });
+      const p = await getPrefs(chat);
+      return send(chat, `☀️ Morning digest on, every day at ${String(p.digestHourUtc).padStart(2, "0")}:00 UTC.`);
+    }
+    const p = await getPrefs(chat);
+    return send(chat, `☀️ Morning digest is <b>${p.digest ? `on, at ${String(p.digestHourUtc).padStart(2, "0")}:00 UTC` : "off"}</b>.\n<code>/digest off</code>, <code>/digest on</code>, or <code>/digest 6</code> to pick the hour (UTC).`);
+  }
   if (command === "/status") {
     const sub = await getSub(chat);
     if (!sub.wallets.length) return send(chat, "You're not watching any wallet. Paste an address to check it, then tap 🔔 Watch.");

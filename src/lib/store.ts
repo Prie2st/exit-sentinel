@@ -68,12 +68,40 @@ export const del = (key: string) => cmd("DEL", key);
 export const sadd = (key: string, member: string) => cmd("SADD", key, member);
 export const srem = (key: string, member: string) => cmd("SREM", key, member);
 export const smembers = (key: string) => cmd<string[]>("SMEMBERS", key);
+export const scard = (key: string) => cmd<number>("SCARD", key);
+/** Add to the front of a capped list (newest first). */
+export async function pushCapped(key: string, value: unknown, max: number) {
+  await cmd("LPUSH", key, JSON.stringify(value));
+  await cmd("LTRIM", key, 0, max - 1);
+}
+export async function listJson<T>(key: string, n: number): Promise<T[]> {
+  const rows = await cmd<string[]>("LRANGE", key, 0, n - 1);
+  return (rows ?? []).map((r) => JSON.parse(r) as T);
+}
+
+export type Prefs = { drop: number; digest: boolean; digestHourUtc: number };
+export const DEFAULT_PREFS: Prefs = { drop: 20, digest: true, digestHourUtc: 7 };
+export const getPrefs = async (chat: string): Promise<Prefs> => ({ ...DEFAULT_PREFS, ...((await getJson<Partial<Prefs>>(`pref:${chat}`)) ?? {}) });
+export const setPrefs = async (chat: string, p: Partial<Prefs>) => setJson(`pref:${chat}`, { ...(await getPrefs(chat)), ...p });
 
 // ---- Data model ----
 // sub:<chatId>            -> { wallets: string[] }          a Telegram chat and the wallets it watches
 // subs                    -> set of chatIds                  everyone to check on each run
 // link:<code>             -> { wallet }  (1 hour)            pending "connect Telegram" codes
 // seen:<chatId>:<wallet>  -> { [mint]: SeenToken }           what we last told them, to alert only on news
+// hold:<chatId>:<wallet>  -> Snapshot                        on-chain holdings at the last check (incoming alerts)
+// pref:<chatId>           -> Prefs                           price-drop threshold and morning digest settings
+// digest:<chatId>         -> "YYYY-MM-DD"                    day the last digest was sent
+// runs                    -> list of RunLog (newest first)   public activity log, no wallets or chats
+// events                  -> list of EventLog                public log of alerts sent (token + kind only)
 
 export type Sub = { wallets: string[] };
-export type SeenToken = { signals: string[]; liquidityUsd: number | null; holders: number | null };
+export type SeenToken = {
+  signals: string[];
+  liquidityUsd: number | null;
+  holders: number | null;
+  priceRef?: number | null; // highest price since watching began or since the last drop alert
+  valueUsd?: number; // position value at the last check (for the digest)
+};
+export type RunLog = { at: string; source: string; ms: number; wallets: number; alerts: number; incoming: number; drops: number; errors: number };
+export type EventLog = { at: string; kind: "risk" | "drop" | "incoming" | "digest"; token: string | null; detail: string };

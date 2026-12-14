@@ -6,7 +6,7 @@ import type { Wallet } from "@wallet-standard/base";
 import { connectWallet, onWalletsChange, solanaWallets, type Connected } from "@/lib/wallet";
 import type { Severity } from "@/lib/types";
 
-export function SiteHeader({ active }: { active?: "scan" | "alerts" }) {
+export function SiteHeader({ active }: { active?: "scan" | "alerts" | "activity" }) {
   const link = (on: boolean) =>
     `whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] leading-5 sm:px-2.5 sm:text-[14px] ${on ? "bg-surface-2 text-ink-strong" : "text-ink-subtle hover:text-ink-strong"}`;
   return (
@@ -22,6 +22,9 @@ export function SiteHeader({ active }: { active?: "scan" | "alerts" }) {
           </Link>
           <Link href="/alerts" className={link(active === "alerts")} aria-current={active === "alerts" ? "page" : undefined}>
             Alerts
+          </Link>
+          <Link href="/activity" className={link(active === "activity")} aria-current={active === "activity" ? "page" : undefined}>
+            Activity
           </Link>
         </nav>
       </div>

@@ -5,32 +5,42 @@
 // A token triggers an alert when, since the last check:
 //   - a high or critical signal appears that wasn't there before, or
 //   - its liquidity fell 30%+ (works on every DEX, from our own snapshots), or
-//   - its holder count fell 5%+.
+//   - its holder count fell 5%+, or
+//   - its price fell past the chat's drop alert (default 20%) from its high since watching began.
 // Separately, anything someone else sends to the wallet (SOL, tokens, NFTs) is
-// reported, with a warning when it looks like a scam airdrop.
+// reported, with a warning when it looks like a scam airdrop. Once a day each chat
+// gets a short morning digest, and every run is written to a public activity log.
 
 import "server-only";
 import { explainMove, explanationLines } from "./explain";
 import { findIncoming, incomingMessage, type SnapshotWithTime } from "./incoming";
 import { scanWallet } from "./risk";
 import { snapshot, type Snapshot } from "./solana";
-import { getJson, setJson, smembers, type SeenToken, type Sub } from "./store";
+import { DEFAULT_PREFS, getJson, getPrefs, pushCapped, setJson, smembers, type EventLog, type RunLog, type SeenToken, type Sub } from "./store";
 import { esc, send } from "./telegram";
-import { SEVERITY_RANK, type TokenRisk } from "./types";
+import { SEVERITY_RANK, type TokenRisk, type WalletScan } from "./types";
 
 const APP_URL = (process.env.APP_URL || "").replace(/\/$/, "");
 const usd = (n: number) => (Math.abs(n) >= 1000 ? `$${Math.round(n).toLocaleString("en-US")}` : `$${n.toFixed(2)}`);
 const short = (a: string) => a.slice(0, 4) + "…" + a.slice(-4);
 
-type Finding = { token: TokenRisk; lines: string[] };
+type Finding = { token: TokenRisk; lines: string[]; risk: boolean; drop: boolean };
 
-export function diff(tokens: TokenRisk[], seen: Record<string, SeenToken> | null): { findings: Finding[]; next: Record<string, SeenToken> } {
+export function diff(
+  tokens: TokenRisk[],
+  seen: Record<string, SeenToken> | null,
+  dropPct: number = DEFAULT_PREFS.drop,
+): { findings: Finding[]; next: Record<string, SeenToken> } {
   const next: Record<string, SeenToken> = {};
   const findings: Finding[] = [];
   for (const t of tokens) {
     const prev = seen?.[t.mint];
     const serious = t.signals.filter((s) => SEVERITY_RANK[s.severity] >= SEVERITY_RANK.high);
-    next[t.mint] = { signals: serious.map((s) => s.id), liquidityUsd: t.facts.liquidityUsd, holders: t.facts.holders };
+    // Price reference: the highest price since watching began (or since the last drop alert).
+    const price = t.priceUsd;
+    let priceRef = prev?.priceRef ?? price ?? null;
+    if (price && priceRef && price > priceRef) priceRef = price;
+    next[t.mint] = { signals: serious.map((s) => s.id), liquidityUsd: t.facts.liquidityUsd, holders: t.facts.holders, priceRef, valueUsd: t.valueUsd };
     // First time we see a wallet: record a baseline, and report only what's already critical.
     const fresh = prev ? serious.filter((s) => !prev.signals.includes(s.id)) : serious.filter((s) => s.severity === "critical");
     const lines = fresh.map((s) => `• <b>${esc(s.title)}</b>: ${esc(s.detail)}`);
@@ -42,10 +52,20 @@ export function diff(tokens: TokenRisk[], seen: Record<string, SeenToken> | null
       const drop = (prev.holders - t.facts.holders) / prev.holders;
       if (drop >= 0.05) lines.push(`• <b>Holders are leaving fast</b>: ${prev.holders.toLocaleString("en-US")} → ${t.facts.holders.toLocaleString("en-US")} since the last check.`);
     }
-    if (lines.length) findings.push({ token: t, lines });
+    const risk = lines.length > 0;
+    let dropped = false;
+    if (prev && price && prev.priceRef && price <= prev.priceRef * (1 - dropPct / 100)) {
+      const pct = ((prev.priceRef - price) / prev.priceRef) * 100;
+      lines.push(`• 📉 <b>Down ${pct.toFixed(0)}%</b> from ${fmtPrice(prev.priceRef)} to ${fmtPrice(price)} (your alert is set at ${dropPct}%; change it with /drop).`);
+      next[t.mint].priceRef = price; // the next alert needs another fall of the same size
+      dropped = true;
+    }
+    if (lines.length) findings.push({ token: t, lines, risk, drop: dropped });
   }
   return { findings, next };
 }
+
+const fmtPrice = (n: number) => (n >= 1 ? `$${n.toFixed(2)}` : n >= 0.01 ? `$${n.toFixed(4)}` : `$${n.toPrecision(3)}`);
 
 export function alertMessage(wallet: string, f: Finding, explanation: string[] = []) {
   const t = f.token;
@@ -87,35 +107,78 @@ export async function baselineHoldings(chat: string, wallet: string) {
   await setJson(`hold:${chat}:${wallet}`, { ...now, takenAt: Date.now() });
 }
 
+/** Morning summary of one chat's wallets. */
+function digestMessage(rows: { wallet: string; scan: WalletScan; before: number | null }[]) {
+  const lines = ["☀️ <b>Your Exit Sentinel morning check</b>"];
+  for (const { wallet, scan, before } of rows) {
+    const change = before ? ((scan.totalValueUsd - before) / before) * 100 : null;
+    lines.push("", `<b>${short(wallet)}</b>: ${usd(scan.totalValueUsd)}` + (change !== null ? ` (${change >= 0 ? "+" : "−"}${Math.abs(change).toFixed(1)}% since yesterday)` : ""));
+    const urgent = scan.tokens.filter((t) => SEVERITY_RANK[t.level] >= SEVERITY_RANK.high);
+    const watch = scan.tokens.filter((t) => t.level === "medium");
+    if (urgent.length) lines.push(...urgent.slice(0, 5).map((t) => `⚠️ <b>${esc(t.symbol)}</b> (${usd(t.valueUsd)}): ${esc(t.signals[0]?.title ?? "")}`));
+    if (watch.length) lines.push(`🟡 Keep an eye on: ${watch.slice(0, 6).map((t) => esc(t.symbol)).join(", ")}`);
+    if (!urgent.length && !watch.length) lines.push("✅ No red flags in any token.");
+    if (APP_URL) lines.push(`<a href="${APP_URL}/?wallet=${wallet}">Full report →</a>`);
+  }
+  lines.push("", "<i>/digest off to stop these, /digest 6 to change the hour (UTC).</i>");
+  return lines.join(NL);
+}
+
+const NL = String.fromCharCode(10);
+const today = () => new Date().toISOString().slice(0, 10);
+
+async function logEvent(e: Omit<EventLog, "at">) {
+  await pushCapped("events", { at: new Date().toISOString(), ...e }, 200).catch(() => {});
+}
+
 /** One background run: check every watched wallet and send only new findings. */
-export async function runWatch(budgetMs = 50_000) {
+export async function runWatch(budgetMs = 50_000, source = "manual") {
   const t0 = Date.now();
   const chats = await smembers("subs");
-  let checked = 0;
-  let sent = 0;
-  const scanned = new Map<string, Awaited<ReturnType<typeof scanWallet>>>();
+  const stats = { wallets: 0, alerts: 0, incoming: 0, drops: 0, errors: 0 };
+  const scanned = new Map<string, WalletScan>();
   const snaps = new Map<string, Snapshot>();
+  const scanOf = async (w: string) => {
+    const hit = scanned.get(w);
+    if (hit) return hit;
+    const s = await scanWallet(w);
+    scanned.set(w, s);
+    return s;
+  };
+
   for (const chat of chats) {
     if (Date.now() - t0 > budgetMs) break;
     const sub = await getJson<Sub>(`sub:${chat}`);
+    const prefs = await getPrefs(chat);
+    const digestRows: { wallet: string; scan: WalletScan; before: number | null }[] = [];
+    const wantDigest = prefs.digest && new Date().getUTCHours() === prefs.digestHourUtc && (await getJson<string>(`digest:${chat}`)) !== today();
+
     for (const wallet of sub?.wallets ?? []) {
       if (Date.now() - t0 > budgetMs) break;
+      stats.wallets++;
+      // 1. Risk signals and price drops.
       try {
-        const scan = scanned.get(wallet) ?? (await scanWallet(wallet));
-        scanned.set(wallet, scan);
+        const scan = await scanOf(wallet);
         const key = `seen:${chat}:${wallet}`;
-        const { findings, next } = diff(scan.tokens, await getJson<Record<string, SeenToken>>(key));
+        const { findings, next } = diff(scan.tokens, await getJson<Record<string, SeenToken>>(key), prefs.drop);
         for (const f of findings) {
           const ex = await explainMove(f.token).catch(() => null);
           await send(chat, alertMessage(wallet, f, ex ? explanationLines(ex) : []));
-          sent++;
+          if (f.drop) stats.drops++;
+          if (f.risk) stats.alerts++;
+          await logEvent({ kind: f.risk ? "risk" : "drop", token: f.token.symbol, detail: f.risk ? (f.token.signals[0]?.title ?? "Liquidity or holders fell") : "Price fell past the alert level" });
         }
         await setJson(key, next);
-        checked++;
+        if (wantDigest) {
+          const before = await getJson<number>(`digval:${chat}:${wallet}`);
+          digestRows.push({ wallet, scan, before });
+          await setJson(`digval:${chat}:${wallet}`, scan.totalValueUsd);
+        }
       } catch (err) {
+        stats.errors++;
         console.error("watch failed", chat, wallet, err);
       }
-      // Anything someone else sent to the wallet since the last check.
+      // 2. Anything someone else sent to the wallet since the last check.
       try {
         const now = snaps.get(wallet) ?? (await snapshot(wallet));
         snaps.set(wallet, now);
@@ -125,14 +188,30 @@ export async function runWatch(budgetMs = 50_000) {
           const receipts = await findIncoming(wallet, prev, now);
           if (receipts.length) {
             await send(chat, incomingMessage(wallet, receipts));
-            sent++;
+            stats.incoming++;
+            const kinds = [...new Set(receipts.map((r) => (r.kind === "nft" ? "NFT" : r.kind === "sol" ? "SOL" : "token")))];
+            await logEvent({ kind: "incoming", token: receipts[0].symbol ?? receipts[0].name, detail: `${receipts.length} arrival${receipts.length > 1 ? "s" : ""} (${kinds.join(", ")})` });
           }
         }
         await setJson(holdKey, { ...now, takenAt: Date.now() });
       } catch (err) {
+        stats.errors++;
         console.error("incoming check failed", chat, wallet, err);
       }
     }
+    // 3. Morning digest, once a day at the chat's chosen hour.
+    if (wantDigest && digestRows.length) {
+      try {
+        await send(chat, digestMessage(digestRows));
+        await setJson(`digest:${chat}`, today());
+        await logEvent({ kind: "digest", token: null, detail: `Morning check of ${digestRows.length} wallet${digestRows.length > 1 ? "s" : ""}` });
+      } catch (err) {
+        stats.errors++;
+        console.error("digest failed", chat, err);
+      }
+    }
   }
-  return { chats: chats.length, checked, sent, ms: Date.now() - t0 };
+  const run: RunLog = { at: new Date().toISOString(), source, ms: Date.now() - t0, ...stats };
+  await pushCapped("runs", run, 300).catch(() => {});
+  return { chats: chats.length, ...run };
 }

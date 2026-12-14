@@ -117,6 +117,8 @@ export const HELP = [
   "",
   "/status: check my watched wallets now",
   "/list: wallets I'm watching",
+  "/drop 30: alert me when a token falls 30% from its high (default 20%)",
+  "/digest: morning summary on/off, or /digest 6 to set the hour (UTC)",
   "/stop: stop all alerts",
   "",
   "<i>Read-only. I never ask for keys or signatures. Data by CoinGecko API.</i>",
