@@ -75,7 +75,7 @@ export function alertMessage(wallet: string, f: Finding, explanation: string[] =
   const exit = APP_URL ? `\n<a href="${APP_URL}/exit?mint=${t.mint}&wallet=${wallet}">Exit to USDC →</a> · <a href="${blink}">⚡ Sell via Blink</a>` : "";
   const evidence = t.signals
     .flatMap((s) => s.evidence)
-    .filter((e) => e.href)
+    .filter((e, i, all) => e.href && all.findIndex((x) => x.href === e.href) === i)
     .slice(0, 3)
     .map((e) => `<a href="${e.href}">${esc(e.label)}</a>`)
     .join(" · ");
@@ -95,7 +95,7 @@ export function tokenAlertMessage(f: Finding, explanation: string[] = []) {
   const t = f.token;
   const evidence = t.signals
     .flatMap((s) => s.evidence)
-    .filter((e) => e.href)
+    .filter((e, i, all) => e.href && all.findIndex((x) => x.href === e.href) === i)
     .slice(0, 3)
     .map((e) => `<a href="${e.href}">${esc(e.label)}</a>`)
     .join(" · ");

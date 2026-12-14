@@ -27,7 +27,7 @@ function signalLines(t: TokenRisk, max = 3) {
 function evidenceLine(t: TokenRisk) {
   const links = t.signals
     .flatMap((s) => s.evidence)
-    .filter((e) => e.href)
+    .filter((e, i, all) => e.href && all.findIndex((x) => x.href === e.href) === i)
     .slice(0, 3)
     .map((e) => `<a href="${e.href}">${esc(e.label)}</a>`);
   return links.length ? `   Evidence: ${links.join(" · ")}` : "";
