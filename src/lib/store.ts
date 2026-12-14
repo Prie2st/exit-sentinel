@@ -90,12 +90,17 @@ export const setPrefs = async (chat: string, p: Partial<Prefs>) => setJson(`pref
 // link:<code>             -> { wallet }  (1 hour)            pending "connect Telegram" codes
 // seen:<chatId>:<wallet>  -> { [mint]: SeenToken }           what we last told them, to alert only on news
 // hold:<chatId>:<wallet>  -> Snapshot                        on-chain holdings at the last check (incoming alerts)
+// tw:<chatId>             -> { mints: string[] }            tokens watched without holding them
+// tseen:<chatId>          -> { [mint]: SeenToken }           last state of each watched token, for alerts
 // pref:<chatId>           -> Prefs                           price-drop threshold and morning digest settings
 // digest:<chatId>         -> "YYYY-MM-DD"                    day the last digest was sent
 // runs                    -> list of RunLog (newest first)   public activity log, no wallets or chats
 // events                  -> list of EventLog                public log of alerts sent (token + kind only)
 
 export type Sub = { wallets: string[] };
+export type TokenWatch = { mints: string[] };
+export const MAX_TOKENS_WATCHED = 10;
+export const getTokenWatch = async (chat: string): Promise<TokenWatch> => (await getJson<TokenWatch>(`tw:${chat}`)) ?? { mints: [] };
 export type SeenToken = {
   signals: string[];
   liquidityUsd: number | null;
@@ -103,5 +108,5 @@ export type SeenToken = {
   priceRef?: number | null; // highest price since watching began or since the last drop alert
   valueUsd?: number; // position value at the last check (for the digest)
 };
-export type RunLog = { at: string; source: string; ms: number; wallets: number; alerts: number; incoming: number; drops: number; errors: number; lastError?: string };
+export type RunLog = { at: string; source: string; ms: number; wallets: number; tokens?: number; alerts: number; incoming: number; drops: number; errors: number; lastError?: string };
 export type EventLog = { at: string; kind: "risk" | "drop" | "incoming" | "digest"; token: string | null; detail: string };

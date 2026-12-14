@@ -88,7 +88,10 @@ export default async function ActivityPage() {
                         <tr key={r.at}>
                           <td className="whitespace-nowrap px-3 py-2 text-ink">{time(r.at)}</td>
                           <td className="px-3 py-2 text-ink-subtle">{r.source}</td>
-                          <td className="px-3 py-2 text-right text-ink">{r.wallets}</td>
+                          <td className="px-3 py-2 text-right text-ink">
+                            {r.wallets}
+                            {r.tokens ? <span className="text-ink-subtle"> + {r.tokens} tok</span> : null}
+                          </td>
                           <td className="px-3 py-2 text-right text-ink">
                             {r.alerts + r.drops + r.incoming}
                             {r.errors ? <span className="ml-1 text-danger">({r.errors} err)</span> : null}

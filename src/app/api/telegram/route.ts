@@ -10,8 +10,10 @@
 import { scanCleanup } from "@/lib/cleanup";
 import { tokenInfo } from "@/lib/coingecko";
 import { scanWallet } from "@/lib/risk";
-import { del, getJson, getPrefs, sadd, setJson, setPrefs, srem, type Sub } from "@/lib/store";
-import { send, tg, typing } from "@/lib/telegram";
+import { del, getJson, getPrefs, getTokenWatch, MAX_TOKENS_WATCHED, sadd, setJson, setPrefs, srem, type SeenToken, type Sub } from "@/lib/store";
+import { tokenPrices } from "@/lib/coingecko";
+import { scanToken } from "@/lib/risk";
+import { esc, send, tg, typing } from "@/lib/telegram";
 import { baselineHoldings, diff, summaryMessage } from "@/lib/alerts";
 import { HELP, historyLines, short, tokenReport, walletReport } from "@/lib/bot-messages";
 import { tokenProfile } from "@/lib/token-profile";
@@ -52,9 +54,73 @@ async function unwatch(chat: string, wallet: string) {
   if (sub.wallets.length) await setJson(`sub:${chat}`, sub);
   else {
     await del(`sub:${chat}`);
-    await srem("subs", chat);
+    await dropChatIfIdle(chat);
   }
   return send(chat, `🔕 Stopped watching <code>${short(wallet)}</code>.` + (sub.wallets.length ? "" : " You're not watching any wallet now."));
+}
+
+/** Remove a chat from the watcher only when it watches no wallet and no token. */
+async function dropChatIfIdle(chat: string) {
+  const [sub, tw] = await Promise.all([getSub(chat), getTokenWatch(chat)]);
+  if (!sub.wallets.length && !tw.mints.length) await srem("subs", chat);
+}
+
+async function watchToken(chat: string, mint: string) {
+  const tw = await getTokenWatch(chat);
+  if (!tw.mints.includes(mint)) {
+    if (tw.mints.length >= MAX_TOKENS_WATCHED) return send(chat, `You're already watching ${MAX_TOKENS_WATCHED} tokens. Remove one from /tokens first.`);
+    tw.mints.push(mint);
+  }
+  // Baseline: today's state, so alerts are only about what changes from now on.
+  const [t, prices] = await Promise.all([scanToken(mint), tokenPrices([mint]).catch(() => ({}) as Record<string, number>)]);
+  if (t.priceUsd === null && prices[mint]) t.priceUsd = prices[mint];
+  const seen = (await getJson<Record<string, SeenToken>>(`tseen:${chat}`)) ?? {};
+  seen[mint] = diff([t], null).next[mint];
+  await setJson(`tseen:${chat}`, seen);
+  await setJson(`tw:${chat}`, tw);
+  await sadd("subs", chat);
+  return send(
+    chat,
+    `👁 Watching <b>${esc(t.symbol)}</b>. I'll message you if it turns dangerous: the creator selling, liquidity pulled, holders leaving, new on-chain traps, or a fall of your /drop level from its high.\nSee all your tokens with /tokens.`,
+  );
+}
+
+async function unwatchToken(chat: string, mint: string) {
+  const tw = await getTokenWatch(chat);
+  tw.mints = tw.mints.filter((m) => m !== mint);
+  const seen = (await getJson<Record<string, SeenToken>>(`tseen:${chat}`)) ?? {};
+  delete seen[mint];
+  if (tw.mints.length) {
+    await setJson(`tw:${chat}`, tw);
+    await setJson(`tseen:${chat}`, seen);
+  } else {
+    await del(`tw:${chat}`);
+    await del(`tseen:${chat}`);
+    await dropChatIfIdle(chat);
+  }
+  return send(chat, `👁 Stopped watching that token.${tw.mints.length ? "" : " You're not watching any token now."}`);
+}
+
+/** The /tokens list: one tap per token for a fresh report. */
+async function tokensMessage(chat: string) {
+  const tw = await getTokenWatch(chat);
+  if (!tw.mints.length) return send(chat, "You're not watching any token. Paste a token address, then tap 👁 Watch this token.");
+  await typing(chat);
+  const [scans, prices] = await Promise.all([Promise.all(tw.mints.map((m) => scanToken(m).catch(() => null))), tokenPrices(tw.mints).catch(() => ({}) as Record<string, number>)]);
+  const LV = { critical: "🔴", high: "🟠", medium: "🟡", low: "🟢" } as const;
+  const lines = [`👁 <b>Tokens you're watching</b> (${tw.mints.length}/${MAX_TOKENS_WATCHED})`, ""];
+  const buttons = tw.mints.map((m, i) => {
+    const t = scans[i];
+    const sym = t?.symbol ?? short(m);
+    const ch = t?.facts.priceChange?.h24;
+    lines.push(`${t ? LV[t.level] : "⚪️"} <b>${esc(sym)}</b>${prices[m] ? ` · $${prices[m] < 0.01 ? prices[m].toPrecision(3) : prices[m].toFixed(4)}` : ""}${ch !== undefined && ch !== null ? ` · 24h ${ch > 0 ? "+" : ""}${ch.toFixed(1)}%` : ""}${t?.signals[0] ? ` · ${esc(t.signals[0].title)}` : ""}`);
+    return [
+      { text: `📋 ${sym}`.slice(0, 40), callback_data: `k:${m}` },
+      { text: "✖ Remove", callback_data: `x:${m}` },
+    ];
+  });
+  lines.push("", "Tap a token for its full report.");
+  return send(chat, lines.join("\n"), buttons);
 }
 
 async function walletMessage(chat: string, wallet: string) {
@@ -73,7 +139,13 @@ async function addressMessage(chat: string, address: string) {
     () => false,
   );
   if (!isToken) return walletMessage(chat, address);
-  const profile = await tokenProfile(address);
+  return tokenMessage(chat, address);
+}
+
+/** Full "check before you buy" report for one token, with a watch / stop-watching button. */
+async function tokenMessage(chat: string, address: string) {
+  await typing(chat);
+  const [profile, tw] = await Promise.all([tokenProfile(address), getTokenWatch(chat)]);
   const t = profile.risk;
   // Explain the recent trading whenever the token is moving or flagged.
   const moving = t.facts.priceChange && (Math.abs(t.facts.priceChange.h1) >= 5 || Math.abs(t.facts.priceChange.h24) >= 15);
@@ -83,23 +155,32 @@ async function addressMessage(chat: string, address: string) {
     priceUsd: profile.market.priceUsd,
     fullUrl: APP_URL ? `${APP_URL}/token?mint=${address}` : null,
   });
+  const watching = tw.mints.includes(address);
+  buttons.unshift([watching ? { text: "👁 Stop watching this token", callback_data: `x:${address}` } : { text: "👁 Watch this token", callback_data: `t:${address}` }]);
   return send(chat, html, buttons);
 }
 
 async function onCallback(q: NonNullable<Update["callback_query"]>) {
   const chat = q.message?.chat?.id ? String(q.message.chat.id) : null;
   const [kind, wallet] = (q.data ?? "").split(":");
-  await tg("answerCallbackQuery", { callback_query_id: q.id, text: kind === "w" ? "Setting up alerts…" : kind === "r" ? "Checking…" : undefined }).catch(() => {});
+  await tg("answerCallbackQuery", { callback_query_id: q.id, text: kind === "w" || kind === "t" ? "Setting up alerts…" : kind === "r" || kind === "k" ? "Checking…" : undefined }).catch(() => {});
   if (!chat || !BASE58.test(wallet ?? "")) return;
   if (kind === "w") await watch(chat, wallet);
   else if (kind === "u") await unwatch(chat, wallet);
   else if (kind === "r") await walletMessage(chat, wallet);
+  else if (kind === "t") await watchToken(chat, wallet);
+  else if (kind === "x") await unwatchToken(chat, wallet);
+  else if (kind === "k") await tokenMessage(chat, wallet);
 }
 
 async function onMessage(chat: string, text: string) {
   const command = text.split(/\s+/)[0].split("@")[0].toLowerCase();
   if (command === "/start") {
     const code = text.split(/\s+/)[1];
+    if (code?.startsWith("t_") && BASE58.test(code.slice(2))) {
+      await tokenMessage(chat, code.slice(2));
+      return watchToken(chat, code.slice(2));
+    }
     const link = code ? await getJson<{ wallet: string }>(`link:${code}`) : null;
     if (!link) return send(chat, HELP);
     await del(`link:${code}`);
@@ -107,6 +188,7 @@ async function onMessage(chat: string, text: string) {
   }
   if (BASE58.test(text)) return addressMessage(chat, text);
   if (command === "/help") return send(chat, HELP);
+  if (command === "/tokens") return tokensMessage(chat);
   if (command === "/drop") {
     const n = Number(text.split(/\s+/)[1]);
     if (!Number.isFinite(n) || n < 5 || n > 90) {
@@ -156,6 +238,8 @@ async function onMessage(chat: string, text: string) {
       await del(`hold:${chat}:${w}`);
     }
     await del(`sub:${chat}`);
+    await del(`tw:${chat}`);
+    await del(`tseen:${chat}`);
     await srem("subs", chat);
     return send(chat, "Alerts stopped. Paste a wallet address any time to start again.");
   }

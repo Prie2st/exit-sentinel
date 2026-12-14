@@ -36,6 +36,14 @@ function TokenCheck() {
   const [p, setP] = useState<TokenProfile | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [bot, setBot] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/alerts/status")
+      .then((r) => r.json())
+      .then((s) => setBot(s.enabled ? s.bot : null))
+      .catch(() => {});
+  }, []);
 
   const load = useCallback(async (mint: string) => {
     setError(null);
@@ -114,7 +122,7 @@ function TokenCheck() {
             {error}
           </p>
         )}
-        {p && !loading && <Profile p={p} />}
+        {p && !loading && <Profile p={p} bot={bot} />}
       </main>
       <SiteFooter />
     </>
@@ -148,7 +156,7 @@ function keyFacts(p: TokenProfile): { tone: "bad" | "warn" | "ok"; text: string 
   return out.slice(0, 8);
 }
 
-function Profile({ p }: { p: TokenProfile }) {
+function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
   const facts = keyFacts(p);
   const rest = p.risk.signals;
   return (
@@ -161,7 +169,18 @@ function Profile({ p }: { p: TokenProfile }) {
           </h2>
           <p className="addr mt-0.5 text-[12px] text-ink-subtle">{p.mint}</p>
         </div>
+        {bot && (
+          <a
+            href={`https://t.me/${bot}?start=t_${p.mint}`}
+            target="_blank"
+            rel="noreferrer"
+            className="ml-auto inline-flex h-9 items-center rounded-control bg-inverse px-3 text-[13px] font-medium text-on-inverse hover:bg-inverse-hover"
+          >
+            👁 Watch on Telegram
+          </a>
+        )}
       </div>
+      {bot && <p className="mt-2 text-[12px] text-ink-subtle">You don&apos;t need to hold it: you&apos;ll get a message if the creator sells, liquidity is pulled, holders leave or it drops.</p>}
 
       {/* Before you buy */}
       <div className="mt-6 rounded-lg border border-hairline p-5">

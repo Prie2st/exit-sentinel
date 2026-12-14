@@ -11,6 +11,7 @@ export async function GET(request: Request) {
       { command: "help", description: "What I can do" },
       { command: "status", description: "Check my watched wallets now" },
       { command: "list", description: "Wallets I'm watching" },
+      { command: "tokens", description: "Tokens I'm watching" },
       { command: "drop", description: "Price-drop alert level" },
       { command: "digest", description: "Morning digest on/off/hour" },
       { command: "stop", description: "Stop all alerts" },

@@ -10,13 +10,15 @@
 // Separately, anything someone else sends to the wallet (SOL, tokens, NFTs) is
 // reported, with a warning when it looks like a scam airdrop. Once a day each chat
 // gets a short morning digest, and every run is written to a public activity log.
+// Tokens a chat watches without holding them get the same risk and price-drop alerts.
 
 import "server-only";
 import { explainMove, explanationLines } from "./explain";
 import { findIncoming, incomingMessage, type SnapshotWithTime } from "./incoming";
-import { scanWallet } from "./risk";
+import { tokenPrices } from "./coingecko";
+import { scanToken, scanWallet } from "./risk";
 import { snapshot, type Snapshot } from "./solana";
-import { DEFAULT_PREFS, getJson, getPrefs, pushCapped, setJson, smembers, type EventLog, type RunLog, type SeenToken, type Sub } from "./store";
+import { DEFAULT_PREFS, getJson, getPrefs, getTokenWatch, pushCapped, setJson, smembers, type EventLog, type RunLog, type SeenToken, type Sub } from "./store";
 import { esc, send } from "./telegram";
 import { SEVERITY_RANK, type TokenRisk, type WalletScan } from "./types";
 
@@ -88,6 +90,26 @@ export function alertMessage(wallet: string, f: Finding, explanation: string[] =
     .join("\n");
 }
 
+/** Alert for a token the chat watches without holding it. */
+export function tokenAlertMessage(f: Finding, explanation: string[] = []) {
+  const t = f.token;
+  const evidence = t.signals
+    .flatMap((s) => s.evidence)
+    .filter((e) => e.href)
+    .slice(0, 3)
+    .map((e) => `<a href="${e.href}">${esc(e.label)}</a>`)
+    .join(" · ");
+  return [
+    `👁 <b>${esc(t.symbol)}</b>, a token you're watching`,
+    ...f.lines,
+    ...explanation,
+    evidence ? `Evidence: ${evidence}` : "",
+    APP_URL ? `<a href="${APP_URL}/token?mint=${t.mint}">Full report →</a>` : "",
+  ]
+    .filter(Boolean)
+    .join(NL);
+}
+
 export function summaryMessage(wallet: string, tokens: TokenRisk[], total: number) {
   const bad = tokens.filter((t) => SEVERITY_RANK[t.level] >= SEVERITY_RANK.high);
   const head = `👀 Watching <b>${short(wallet)}</b> (${usd(total)}, ${tokens.length} tokens checked).`;
@@ -136,7 +158,8 @@ async function logEvent(e: Omit<EventLog, "at">) {
 export async function runWatch(budgetMs = 50_000, source = "manual") {
   const t0 = Date.now();
   const chats = await smembers("subs");
-  const stats = { wallets: 0, alerts: 0, incoming: 0, drops: 0, errors: 0 };
+  const stats = { wallets: 0, tokens: 0, alerts: 0, incoming: 0, drops: 0, errors: 0 };
+  const tokenScans = new Map<string, TokenRisk>();
   let lastError: string | undefined;
   // Error text for the public log: the message only, with any address removed.
   const noteError = (where: string, err: unknown) => {
@@ -206,7 +229,36 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
         console.error("incoming check failed", chat, wallet, err);
       }
     }
-    // 3. Morning digest, once a day at the chat's chosen hour.
+    // 3. Tokens the chat watches without holding them.
+    try {
+      const tw = await getTokenWatch(chat);
+      if (tw.mints.length && Date.now() - t0 <= budgetMs) {
+        const missing = tw.mints.filter((m) => !tokenScans.has(m));
+        const [fresh, prices] = await Promise.all([
+          Promise.all(missing.map((m) => scanToken(m).catch(() => null))),
+          tokenPrices(tw.mints).catch(() => ({}) as Record<string, number>),
+        ]);
+        missing.forEach((m, i) => fresh[i] && tokenScans.set(m, fresh[i]!));
+        const tokens = tw.mints.map((m) => tokenScans.get(m)).filter((t): t is TokenRisk => !!t);
+        for (const t of tokens) if (t.priceUsd === null && prices[t.mint]) t.priceUsd = prices[t.mint];
+        const key = `tseen:${chat}`;
+        const prevSeen = await getJson<Record<string, SeenToken>>(key);
+        const { findings, next } = diff(tokens, prevSeen ?? {}, prefs.drop);
+        for (const f of findings) {
+          const ex = await explainMove(f.token).catch(() => null);
+          await send(chat, tokenAlertMessage(f, ex ? explanationLines(ex) : []));
+          if (f.drop) stats.drops++;
+          if (f.risk) stats.alerts++;
+          await logEvent({ kind: f.risk ? "risk" : "drop", token: f.token.symbol, detail: `${f.risk ? (f.token.signals[0]?.title ?? "Liquidity or holders fell") : "Price fell past the alert level"} (watched token)` });
+        }
+        await setJson(key, { ...(prevSeen ?? {}), ...next });
+        stats.tokens += tokens.length;
+      }
+    } catch (err) {
+      noteError("tokens", err);
+      console.error("token watch failed", chat, err);
+    }
+    // 4. Morning digest, once a day at the chat's chosen hour.
     if (wantDigest && digestRows.length) {
       try {
         await send(chat, digestMessage(digestRows));
