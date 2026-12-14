@@ -10,7 +10,7 @@ export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 export const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 const METADATA_PROGRAM = new PublicKey("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
 
-export async function rpc<T>(method: string, params: unknown[], tries = 3): Promise<T> {
+export async function rpc<T>(method: string, params: unknown[], tries = 4): Promise<T> {
   for (let i = 1; ; i++) {
     try {
       const res = await fetch(RPC, {
@@ -26,7 +26,7 @@ export async function rpc<T>(method: string, params: unknown[], tries = 3): Prom
       return j.result as T;
     } catch (err) {
       if (i >= tries) throw err;
-      await new Promise((r) => setTimeout(r, 600 * i));
+      await new Promise((r) => setTimeout(r, 800 * i * i)); // 0.8s, 3.2s, 7.2s: public RPC rate limits clear slowly
     }
   }
 }

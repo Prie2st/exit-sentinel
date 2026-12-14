@@ -137,6 +137,12 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
   const t0 = Date.now();
   const chats = await smembers("subs");
   const stats = { wallets: 0, alerts: 0, incoming: 0, drops: 0, errors: 0 };
+  let lastError: string | undefined;
+  // Error text for the public log: the message only, with any address removed.
+  const noteError = (where: string, err: unknown) => {
+    stats.errors++;
+    lastError = `${where}: ${(err instanceof Error ? err.message : String(err)).replace(/[1-9A-HJ-NP-Za-km-z]{32,44}/g, "…").slice(0, 140)}`;
+  };
   const scanned = new Map<string, WalletScan>();
   const snaps = new Map<string, Snapshot>();
   const scanOf = async (w: string) => {
@@ -176,7 +182,7 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
           await setJson(`digval:${chat}:${wallet}`, scan.totalValueUsd);
         }
       } catch (err) {
-        stats.errors++;
+        noteError("scan", err);
         console.error("watch failed", chat, wallet, err);
       }
       // 2. Anything someone else sent to the wallet since the last check.
@@ -196,7 +202,7 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
         }
         await setJson(holdKey, { ...now, takenAt: Date.now() });
       } catch (err) {
-        stats.errors++;
+        noteError("incoming", err);
         console.error("incoming check failed", chat, wallet, err);
       }
     }
@@ -207,12 +213,12 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
         await setJson(`digest:${chat}`, today());
         await logEvent({ kind: "digest", token: null, detail: `Morning check of ${digestRows.length} wallet${digestRows.length > 1 ? "s" : ""}` });
       } catch (err) {
-        stats.errors++;
+        noteError("digest", err);
         console.error("digest failed", chat, err);
       }
     }
   }
-  const run: RunLog = { at: new Date().toISOString(), source, ms: Date.now() - t0, ...stats };
+  const run: RunLog = { at: new Date().toISOString(), source, ms: Date.now() - t0, ...stats, ...(lastError ? { lastError } : {}) };
   await pushCapped("runs", run, 300).catch(() => {});
   return { chats: chats.length, ...run };
 }

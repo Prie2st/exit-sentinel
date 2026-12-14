@@ -103,5 +103,5 @@ export type SeenToken = {
   priceRef?: number | null; // highest price since watching began or since the last drop alert
   valueUsd?: number; // position value at the last check (for the digest)
 };
-export type RunLog = { at: string; source: string; ms: number; wallets: number; alerts: number; incoming: number; drops: number; errors: number };
+export type RunLog = { at: string; source: string; ms: number; wallets: number; alerts: number; incoming: number; drops: number; errors: number; lastError?: string };
 export type EventLog = { at: string; kind: "risk" | "drop" | "incoming" | "digest"; token: string | null; detail: string };
