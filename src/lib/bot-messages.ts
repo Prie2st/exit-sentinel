@@ -33,7 +33,12 @@ function evidenceLine(t: TokenRisk) {
 }
 
 /** Full wallet report: every risky token with its reasons, safe ones grouped. */
-export function walletReport(scan: WalletScan, appUrl: string, watching: boolean): { html: string; buttons: Button[][] } {
+export function walletReport(
+  scan: WalletScan,
+  appUrl: string,
+  watching: boolean,
+  cleanup?: { approvals: number; empty: number; reclaimLamports: number } | null,
+): { html: string; buttons: Button[][] } {
   const risky = scan.tokens.filter((t) => t.signals.length > 0);
   const clean = scan.tokens.filter((t) => t.signals.length === 0);
   const urgent = scan.tokens.filter((t) => SEVERITY_RANK[t.level] >= SEVERITY_RANK.high);
@@ -62,12 +67,17 @@ export function walletReport(scan: WalletScan, appUrl: string, watching: boolean
   }
   if (scan.skipped.length) html += `\n<i>Not scanned: ${esc(scan.skipped.map((s) => s.symbol).slice(0, 6).join(", "))} (SOL and stablecoins).</i>`;
   if (!scan.tokens.length) html += "\n\nNo tokens to check here besides SOL and stablecoins.";
+  if (cleanup && (cleanup.approvals || cleanup.empty)) {
+    const bits = [cleanup.approvals ? `⚠️ <b>${cleanup.approvals} approval${cleanup.approvals > 1 ? "s" : ""}</b> let another address spend your tokens` : "", cleanup.empty ? `${cleanup.empty} empty token accounts hold ${(cleanup.reclaimLamports / 1e9).toFixed(4)} SOL you can get back` : ""].filter(Boolean);
+    html += `\n\n🧹 ${bits.join("; ")}.`;
+  }
 
   const buttons: Button[][] = [];
   buttons.push([
     watching ? { text: "🔕 Stop watching", callback_data: `u:${scan.wallet}` } : { text: "🔔 Watch this wallet", callback_data: `w:${scan.wallet}` },
     ...(appUrl ? [{ text: "Open full report", url: `${appUrl}/?wallet=${scan.wallet}` }] : []),
   ]);
+  if (appUrl && cleanup && (cleanup.approvals || cleanup.empty)) buttons.push([{ text: "🧹 Clean up wallet", url: `${appUrl}/cleanup?wallet=${scan.wallet}` }]);
   if (appUrl) {
     for (const t of urgent.slice(0, 3)) buttons.push([{ text: `Sell ${t.symbol} → USDC`, url: `${appUrl}/exit?mint=${t.mint}&wallet=${scan.wallet}` }]);
   }

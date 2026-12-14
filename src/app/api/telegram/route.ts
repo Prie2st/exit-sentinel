@@ -7,6 +7,7 @@
 //   /stop             stop all alerts
 //   /help             what the bot does
 // Buttons send callback data: w:<wallet> watch, u:<wallet> unwatch, r:<wallet> report.
+import { scanCleanup } from "@/lib/cleanup";
 import { tokenInfo } from "@/lib/coingecko";
 import { scanToken, scanWallet } from "@/lib/risk";
 import { del, getJson, getPrefs, sadd, setJson, setPrefs, srem, type Sub } from "@/lib/store";
@@ -57,8 +58,9 @@ async function unwatch(chat: string, wallet: string) {
 
 async function walletMessage(chat: string, wallet: string) {
   await typing(chat);
-  const [scan, sub] = await Promise.all([scanWallet(wallet), getSub(chat)]);
-  const { html, buttons } = walletReport(scan, APP_URL, sub.wallets.includes(wallet));
+  const [scan, sub, clean] = await Promise.all([scanWallet(wallet), getSub(chat), scanCleanup(wallet, false).catch(() => null)]);
+  const cleanup = clean ? { approvals: clean.approvals.length, empty: clean.empty.length, reclaimLamports: clean.reclaimLamports } : null;
+  const { html, buttons } = walletReport(scan, APP_URL, sub.wallets.includes(wallet), cleanup);
   return send(chat, html, buttons);
 }
 

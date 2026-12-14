@@ -169,12 +169,20 @@ function Results({ scan, connected }: { scan: WalletScan; connected: Connected |
             {flagged === 0 ? "No token needs urgent action" : `${flagged} of ${scan.tokens.length} tokens need your attention`}
           </h2>
         </div>
-        <Link
-          href={`/alerts?wallet=${scan.wallet}`}
-          className="inline-flex h-8 items-center rounded-control bg-inverse px-3 text-[13px] font-medium text-on-inverse hover:bg-inverse-hover"
-        >
-          Watch this wallet on Telegram
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href={`/cleanup?wallet=${scan.wallet}`}
+            className="inline-flex h-8 items-center rounded-control border border-hairline-strong bg-canvas px-3 text-[13px] font-medium text-ink-strong hover:bg-surface-2"
+          >
+            Clean up wallet
+          </Link>
+          <Link
+            href={`/alerts?wallet=${scan.wallet}`}
+            className="inline-flex h-8 items-center rounded-control bg-inverse px-3 text-[13px] font-medium text-on-inverse hover:bg-inverse-hover"
+          >
+            Watch this wallet on Telegram
+          </Link>
+        </div>
       </div>
 
       {/* KPI row: unboxed stats split by hairlines. */}
