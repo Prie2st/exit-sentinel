@@ -60,11 +60,22 @@ const FIGURE = /\d{4}-\d{2}-\d{2}|[−+-]?\$?\d[\d,]*(?:\.\d+)?(?:\s?[kMB])?(?:%
 
 const digits = (s: string) => s.replace(/[^\d.]/g, "");
 
+// Numbers that are labels, not data: "24 hours", "7-day", "24h", "under 2% extra cost", "top 10".
+const LABEL_AFTER = /^(\s?-?(hours?|days?|-hour|-day|h\b|d\b)|\s(extra|largest|most|wallets))/i;
+const LABEL_BEFORE = /(top|last|the|its|over the last|under)\s$/i;
+function figures(text: string): RegExpMatchArray[] {
+  return [...text.matchAll(FIGURE)].filter((m) => {
+    const i = m.index ?? 0;
+    const plain = /^\d{1,2}$/.test(m[0]) || /^\d%$/.test(m[0]);
+    return !(plain && (LABEL_AFTER.test(text.slice(i + m[0].length)) || LABEL_BEFORE.test(text.slice(Math.max(0, i - 16), i))));
+  });
+}
+
 /** Which cited fact a figure comes from: the one whose text contains the same number. */
 function factFor(figure: string, cited: MemoFact[]): MemoFact | undefined {
   const d = digits(figure);
   if (!d || d === ".") return undefined;
-  return cited.find((f) => (f.text.match(FIGURE) ?? []).some((x) => digits(x) === d));
+  return cited.find((f) => figures(f.text).some((x) => digits(x[0]) === d));
 }
 
 const HIGHLIGHT =
@@ -89,7 +100,7 @@ function Rich({ text, byId }: { text: string; byId: Map<string, MemoFact> }) {
         const nodes: ReactNode[] = [];
         let pos = 0;
         let used = 0;
-        for (const m of c.text.matchAll(FIGURE)) {
+        for (const m of figures(c.text)) {
           const fact = factFor(m[0], c.cited);
           if (!fact || m.index === undefined) continue;
           nodes.push(c.text.slice(pos, m.index));
@@ -104,7 +115,7 @@ function Rich({ text, byId }: { text: string; byId: Map<string, MemoFact> }) {
         nodes.push(c.text.slice(pos));
         // Nothing in the sentence matched a figure: link its last number to the first citation.
         if (!used) {
-          const all = [...c.text.matchAll(FIGURE)];
+          const all = figures(c.text);
           const last = all[all.length - 1];
           if (last?.index !== undefined)
             return (
@@ -193,7 +204,7 @@ function Moves({ moves, byId }: { moves: NonNullable<MemoData["visual"]>["moves"
         const v = m.change24hPct!;
         const w = (Math.abs(v) / max) * 50;
         return (
-          <Sourced key={m.label} fact={m.factId ? byId.get(m.factId) : undefined} block className="grid grid-cols-[minmax(0,120px)_1fr_64px] items-center gap-2 rounded-md px-1 py-0.5 hover:bg-surface-2">
+          <Sourced key={m.label} fact={m.factId ? byId.get(m.factId) : undefined} block className="grid grid-cols-[minmax(0,120px)_1fr_76px] items-center gap-2 rounded-md px-1 py-0.5 hover:bg-surface-2">
             <span className={`truncate text-[12px] ${m.self ? "font-semibold text-ink-strong" : "text-ink"}`}>{m.label}</span>
             <span className="relative block h-2.5">
               <span className="absolute inset-y-0 left-1/2 w-px bg-hairline-strong" />
