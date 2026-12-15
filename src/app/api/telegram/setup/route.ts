@@ -28,5 +28,6 @@ export async function GET(request: Request) {
   });
   // Shown on the bot's profile and when it's shared (max 120 characters).
   await tg("setMyShortDescription", { short_description: "Watches your Solana tokens and tells you when to get out. Data by CoinGecko API." });
-  return Response.json({ ok: true, webhook: `${app}/api/telegram` });
+  const me = await tg<{ username?: string }>("getMe", {}).catch(() => null); // which bot this deployment's token belongs to
+  return Response.json({ ok: true, bot: me?.username ?? null, webhook: `${app}/api/telegram` });
 }
