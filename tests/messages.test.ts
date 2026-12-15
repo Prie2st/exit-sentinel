@@ -23,13 +23,13 @@ const scanOf = (n: number): WalletScan => ({
 
 describe("walletReport", () => {
   it("stays under Telegram's 4,096-character limit even for a big wallet", () => {
-    const { html } = walletReport(scanOf(15), "https://exitsentinel.vercel.app", false);
+    const { html } = walletReport(scanOf(15), "https://outpost.example", false);
     assert.ok(html.length < 4096, `length ${html.length}`);
     assert.match(html, /more in the full report/);
   });
 
   it("keeps every button's callback data within Telegram's 64-byte limit", () => {
-    const { buttons } = walletReport(scanOf(3), "https://exitsentinel.vercel.app", false, { approvals: 2, empty: 5, reclaimLamports: 10_000_000 });
+    const { buttons } = walletReport(scanOf(3), "https://outpost.example", false, { approvals: 2, empty: 5, reclaimLamports: 10_000_000 });
     for (const b of buttons.flat()) if (b.callback_data) assert.ok(Buffer.byteLength(b.callback_data) <= 64, b.callback_data);
     assert.ok(buttons.flat().some((b) => b.text.includes("Clean up")));
   });
@@ -63,7 +63,7 @@ describe("tokenReport", () => {
 describe("menus", () => {
   it("welcome menu buttons are valid Telegram buttons", async () => {
     const { welcomeMenu, CHECK_PROMPT, WALLET_PROMPT } = await import("../src/lib/bot-messages");
-    const all = [...welcomeMenu("https://exitsentinel.vercel.app").buttons, ...CHECK_PROMPT.buttons, ...WALLET_PROMPT.buttons].flat();
+    const all = [...welcomeMenu("https://outpost.example").buttons, ...CHECK_PROMPT.buttons, ...WALLET_PROMPT.buttons].flat();
     for (const b of all) {
       assert.ok(b.callback_data || b.url, `button "${b.text}" does nothing`);
       if (b.callback_data) assert.ok(Buffer.byteLength(b.callback_data) <= 64, b.callback_data);

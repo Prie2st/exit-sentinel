@@ -1,5 +1,5 @@
 // /actions.json: tells Blink clients that exit links on this site are Solana Actions.
-// e.g. https://exitsentinel.vercel.app/exit?mint=X unfurls as the Action at /api/actions/exit?mint=X.
+// e.g. /exit?mint=X unfurls as the Action at /api/actions/exit?mint=X.
 import { ACTION_HEADERS } from "@/lib/actions";
 
 export const GET = () =>
