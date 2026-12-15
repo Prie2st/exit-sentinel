@@ -5,7 +5,7 @@
 Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-tail) (AI Agents track: an autonomous watcher that monitors, decides and acts).
 
 - **Live app:** https://getoutpost.vercel.app
-- **Demo video:** _add link_
+- **Demo video:** https://youtu.be/mPJyXV8r4R8
 
 ### Try the intelligence tools
 
