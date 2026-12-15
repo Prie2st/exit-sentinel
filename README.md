@@ -14,9 +14,9 @@ Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-ta
 1. **Scan** any wallet (paste it or connect). Every token except SOL and stablecoins gets a level, *Get out / High risk / Watch / No red flags*, and the reasons behind it, each with links to the evidence (creator wallet, the actual sale transactions, the pool).
 2. **Exit** a risky token to USDC. You choose 25%, 50% or all; Exit Sentinel gets a live Jupiter quote and shows what you'd receive, the minimum after slippage, and **how much the exit costs compared with CoinGecko's market price**. If selling everything at once is expensive, it says so and suggests selling in parts. You sign in your own wallet; nothing is ever held for you.
 3. **Watch.** Connect the wallet to Telegram in one click. Every 10 minutes the watcher re-checks it and messages you only about what's **new**: a fresh high or critical signal, liquidity down 30%+ since the last check, or holders down 5%+. The first check records a baseline, so you're not flooded on day one. It also tells you when **anyone sends the wallet something**: SOL, tokens or NFTs, with the sender, the value and a link to the transaction. Your own swaps are ignored, and arrivals that look like scam airdrops (links in the name, dust from lookalike addresses, fake prices) come with a plain-English warning.
-4. **Check before you buy.** [`/token`](https://exitsentinel.vercel.app/token) (or paste a token into the bot) gives a token's whole story from CoinGecko: when it first traded and when it left its launchpad, its peak and how far it has fallen, its worst day, a price chart since launch, market cap and volume, how the supply is spread across holders and whether holders are leaving, the wallets that already took the most profit (flagging the creator), its GeckoTerminal score, categories and links, plus every risk check above. The top of the page sums it up in plain English: "It's 95% below its peak of $0.00499 on 24 Nov 2026."
+4. **Check before you buy.** [`/token`](https://exitsentinel.vercel.app/token) (or paste a token into the bot) gives a token's whole story from CoinGecko: when it first traded and when it left its launchpad, its peak and how far it has fallen, its worst day, a price chart since launch, market cap and volume, how the supply is spread across holders and whether holders are leaving, the wallets that already took the most profit (flagging the creator), its GeckoTerminal score, categories and links, plus every risk check above. The top of the page sums it up in plain English: "It's 95% below its peak of $0.00499 on 24 Nov 2026." It also shows how far it has **already run since its first trade** ("6.6×"), and a **suggested max position**: the largest sale that costs no more than 2% beyond normal pool fees, measured with live Jupiter sell quotes at $100, $1k, $5k and $25k (FIONA: about $400; BONK: at least $25,000).
 5. **Watch any token, even one you don't hold.** Paste a token into the bot and tap **👁 Watch this token** (or **👁 Watch on Telegram** on its `/token` page). It gets the same alerts as your wallet: new risks, the creator selling, liquidity pulled, holders leaving, new on-chain traps and price drops. `/tokens` lists everything you watch; tap one for its full report.
-6. **Know why.** Every alert says what actually happened, from the trades on the token's main pool: how much was sold and bought in the last 2 hours, and who the biggest sellers were, named when it's **the creator** or **a top holder**, each linked to the transaction.
+6. **Know why.** Every alert says what actually happened, from the trades on the token's main pool: how much was sold and bought in the last 2 hours, and who the biggest sellers were, named when it's **the creator** or **a top holder**, each linked to the transaction. It also compares the move with SOL and the whole crypto market over 24 hours, so you know whether it's this token or the market ("SOL −4.1%, all crypto −4.2%. This token −99.8%: the move is this token's own").
 7. **Exit from anywhere.** Every exit is also a **Solana Action (Blink)**: the alert's "⚡ Sell via Blink" link opens a card with the token's current risk and Sell 25% / 50% / All buttons that work in any Blink-aware wallet or site.
 8. **Clean up.** `/cleanup` finds token **approvals** (another address allowed to spend your tokens, a common way wallets are drained) and **empty token accounts** (each locks about 0.002 SOL). One transaction, tested on Solana first and signed in your wallet, revokes the approvals and closes the accounts, sending the SOL back to you.
 9. **Price drops and a morning digest.** Get an alert when a token falls 20% (or your own `/drop` level) from its high since you started watching, and a short morning summary of every watched wallet (`/digest`).
@@ -32,7 +32,7 @@ Real examples from testing: a meme-coin trader's $1,818 bag of FIONA was flagged
 | Can't be sold | CoinGecko flags the token as a honeypot | token info |
 | Issuer can freeze / print | Freeze or mint authority still active | token info |
 | The creator is selling | The creator wallet sold ≥ $500 of the token in 3 days (critical if ≥ $1,000 in 24h) | token info (creator) + the creator's wallet trades |
-| Creator holds a large share | ≥ 10% of supply (high at 25%) | token info |
+| Creator holds a large share | ≥ 10% of supply (high at 25%), **read from Solana** (CoinGecko's figure can lag on new tokens; it falls back to CoinGecko if the read fails) | token info (creator) + Solana: `getTokenAccountsByOwner` + `getTokenSupply` |
 | A few wallets control the supply | Top 10 holders, liquidity pools excluded, own ≥ 50% (high at 70%) | top holders |
 | Holders are leaving | Holder count down ≥ 2% in 24h (high at 5%) | holder count history |
 | Price falling fast | ≤ −15% in 1h, or ≤ −30% in 6h and still falling | main pool |
@@ -68,6 +68,7 @@ All risk data comes from CoinGecko's onchain API (network `solana`):
 | Check before you buy: who already made money | `GET /onchain/networks/solana/tokens/{address}/top_traders` |
 | Check before you buy: all-time high/low, rank, categories (listed coins) | `GET /coins/{id}` |
 | Check before you buy: description, socials, GeckoTerminal score, holder distribution | `GET /onchain/networks/solana/tokens/{address}/info` |
+| What happened: is it the token or the market? (cached 10 min) | `GET /simple/price?ids=solana&include_24hr_change=true`, `GET /global` |
 | Value of tokens that arrive in a wallet | `GET /onchain/simple/networks/solana/token_price/{addresses}` |
 
 Requests are rate-limited, time out after 20s and retry dropped connections, so one slow call can't stall a scan. "Data by CoinGecko API" is shown on every page.
@@ -81,11 +82,17 @@ Requests are rate-limited, time out after 20s and retry dropped connections, so 
 - **Sell test:** before you sign an exit, the exact Jupiter transaction is run with `simulateTransaction` (`sigVerify: false`, `replaceRecentBlockhash: true`). The exit page says whether the sale works, or why it would fail, without sending anything.
 - **Solana Actions / Blinks:** `GET /api/actions/exit?mint=…` returns an Action card (risk summary + Sell 25/50/100% buttons) and `POST` returns a ready-to-sign sale for the connecting wallet. `/actions.json` maps the site's `/exit` links to it, with the CORS and `X-Action-Version` / `X-Blockchain-Ids` headers the spec requires.
 - **Wallet cleanup transactions:** approvals and empty accounts are found with `getTokenAccountsByOwner` across both token programs. The app builds one transaction of SPL Token `Revoke` and `CloseAccount` instructions (rent goes back to the owner), simulates it, the user signs it in their wallet, and it's sent with `sendTransaction` and confirmed with `getSignatureStatuses`.
+- **Creator's real balance:** the creator's share of supply is read on-chain (`getTokenAccountsByOwner` filtered by mint, plus `getTokenSupply`). In testing on fresh launches, CoinGecko showed 2.88% for a creator who had already sold everything, so the chain wins.
+- **Max position from real liquidity:** Jupiter sell quotes (no wallet needed) at increasing sizes find where the exit cost rises 2% above the smallest sale's.
 - **Evidence:** every signal links to Solscan (creator wallet, sale transactions) or the pool on GeckoTerminal.
 
 ## Agent behaviour
 
 The watcher runs on its own: an external scheduler (cron-job.org) calls `/api/cron` every 10 minutes with the `CRON_SECRET` header. A GitHub Actions schedule and a daily Vercel Cron call the same endpoint as backups (GitHub's free schedules can be delayed by hours, so they aren't relied on). For each watched wallet it scans, compares with what it last reported (stored in Redis: Upstash REST or any `REDIS_URL`), and sends only new findings, each grounded in the data above with links. Users talk to it in Telegram: paste a wallet for a full report with 🔔 Watch / Sell buttons, paste a token to check it before buying, or use `/status`, `/list`, `/tokens`, `/drop`, `/digest`, `/stop`, `/help`. When an alert fires, the agent pulls the pool's recent trades and explains who sold before sending it. Every run is appended to a public log (`/activity`) so anyone can check that it really runs on its own.
+
+## Tests
+
+`npm test` runs 27 tests (Node's test runner via `tsx`) on the logic that decides what users see: when an alert fires and when it stays quiet (new signals only, liquidity −30%, holders −5%, price drops and their reset), scam-airdrop warnings, the "already ran" and max-position maths, the market-vs-token verdict, and message safety (token names are HTML-escaped, each evidence link appears once, wallet reports stay under Telegram's 4,096-character limit, button data under 64 bytes). They run on every push in GitHub Actions (`.github/workflows/test.yml`), together with a TypeScript check.
 
 ## Run it yourself
 
@@ -112,6 +119,7 @@ src/lib/coingecko.ts      CoinGecko client and typed endpoint helpers
 src/lib/risk.ts           The risk engine: signals, severities, evidence
 src/lib/token-traps.ts    On-chain checks: Token-2022 traps, frozen accounts, sale simulation
 src/lib/token-profile.ts  Check before you buy: a token's history and market from CoinGecko
+src/lib/sizing.ts         'Already ran' and max-position maths (pure, tested)
 src/lib/explain.ts        "What happened": who sold, from the pool's trades
 src/lib/incoming.ts       Arrivals of SOL, tokens and NFTs, with scam warnings
 src/lib/cleanup.ts        Approvals and empty accounts; builds the revoke/close transaction
@@ -124,6 +132,7 @@ src/lib/telegram.ts       Telegram Bot API
 src/app/page.tsx          Scan a wallet
 src/app/exit/             Exit a token to USDC (with the sell test)
 src/app/token/            Check a token before you buy
+tests/                    npm test: alerts, warnings, sizing, market context, message safety
 src/app/cleanup/          Revoke approvals, close empty accounts
 src/app/activity/         The watcher's public log
 src/app/alerts/           Connect Telegram
