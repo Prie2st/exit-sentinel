@@ -1,6 +1,8 @@
 import { readCalls, storeConfigured } from "@/lib/store";
 import { hour, scores, windows, type Call } from "@/lib/outcomes";
-import { Lab, Stats } from "@/components/lab";
+import { Metric } from "@/components/tools";
+import { Lab } from "@/components/lab";
+import { Arrow } from "@/components/arrow";
 import Link from "next/link";
 export const dynamic = "force-dynamic";
 const pct = (v: number | null) => (v == null ? "—" : v.toFixed(1) + "%");
@@ -25,17 +27,19 @@ export default async function Performance() {
   return (
     <Lab
       active="performance"
-      title="Agent performance"
-      description="What happened after each warning? Follow actual alerts through the next 24 hours, including calls the market proved wrong."
+      title={<>Agent <br />performance</>}
+      actions={<>
+        <a className="action" href="#history">Decision history <Arrow down /></a>
+        <Link className="action secondary" href="/activity">Watcher activity →</Link>
+      </>}
+      description="See how prices moved in the 24 hours after each warning and compare the results with simple price alerts."
     >
-      <Stats
-        items={[
-          ["Risk warnings", warnings.length],
-          ["Scored at 24h", s.n],
-          ["Down 10% or more", pct(s.rate)],
-          ["Mean worst move", pct(s.meanWorst)],
-        ]}
-      />
+      <section className="metrics">
+        <Metric label="Risk warnings" value={String(warnings.length)} />
+        <Metric label="Scored at 24h" value={String(s.n)} />
+        <Metric label="Down 10% or more" value={pct(s.rate)} />
+        <Metric label="Mean worst move" value={pct(s.meanWorst)} danger={s.meanWorst !== null && s.meanWorst < 0} />
+      </section>
       <section className="panel">
         <h2>Warning outcomes</h2>
         <p>
@@ -68,7 +72,9 @@ export default async function Performance() {
                     <td>
                       {g.hits} / {g.n}
                     </td>
-                    <td>{pct(g.rate)}</td>
+                    <td>{pct(g.rate)}
+                      {g.rate !== null && <div className="hit-track"><span style={{width:g.rate+"%"}} /></div>}
+                    </td>
                     <td>{pct(g.rate === null ? null : 100 - g.rate)}</td>
                     <td>{g.lead === null ? "—" : g.lead.toFixed(1) + "h"}</td>
                   </tr>
@@ -83,12 +89,11 @@ export default async function Performance() {
           thresholds, not a controlled experiment.
         </p>
       </section>
-      <section className="panel">
+      <section className="panel" id="history">
         <h2>Decision history</h2>
         <p>
           Up to 500 recent calls, one per mint, trigger type and UTC hour.
-          Missing prices are excluded from scores.{" "}
-          <Link href="/activity">View watcher log ↗</Link>
+          Missing prices are excluded from scores.
         </p>
         {!rows.length ? (
           <div className="empty-lab">
@@ -112,7 +117,7 @@ export default async function Performance() {
                 {rows.map((c) => (
                   <tr key={c.mint + c.at + c.kind}>
                     <td>
-                      <Link href={"/token?mint=" + c.mint}>{c.symbol} ↗</Link>
+                      <Link href={"/token?mint=" + c.mint}>{c.symbol} <Arrow /></Link>
                       <small>
                         {new Date(c.at)
                           .toISOString()

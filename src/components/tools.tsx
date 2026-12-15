@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { SignalArt } from "./signal-art";
 
-type Tool = "token" | "cleanup" | "alerts" | "activity" | "exit";
+type Tool = "token" | "cleanup" | "alerts" | "activity" | "exit" | "radar" | "replay" | "performance";
 
 export function ToolIntro({ tool, title, description, compact = false, children }: {
   tool: Tool;

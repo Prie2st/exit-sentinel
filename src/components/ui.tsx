@@ -1,42 +1,135 @@
 "use client";
 
+import { Arrow } from "./arrow";
 import { SignalArt } from "./signal-art";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Wallet } from "@wallet-standard/base";
 import { connectWallet, onWalletsChange, solanaWallets, type Connected } from "@/lib/wallet";
 import type { Severity } from "@/lib/types";
 
-const navigation = [
-  ["scan", "Scan wallet"], ["token", "Check token"], ["cleanup", "Cleanup"],
-  ["alerts", "Alerts"], ["activity", "Activity"], ["radar","Radar"], ["replay","Replay"], ["performance","Performance"],
+const groups = [
+  { name: "Wallet tools", items: [
+    ["scan", "Scan wallet", "Check holdings and compare exits"],
+    ["cleanup", "Cleanup", "Review approvals and reclaim SOL"],
+  ] },
+  { name: "Research", items: [
+    ["token", "Check token", "Inspect risk and wallet connections"],
+    ["radar", "Market radar", "Explore new Solana pools"],
+    ["replay", "Outpost Replay", "Test a historical exit"],
+  ] },
+  { name: "Monitoring", items: [
+    ["alerts", "Alerts", "Set Telegram protection policies"],
+    ["activity", "Activity", "Follow the watcher log"],
+    ["performance", "Performance", "Measure warning outcomes"],
+  ] },
 ] as const;
 
 export function SiteHeader({ active, onConnected }: {
-  active?: typeof navigation[number][0];
+  active?: typeof groups[number]["items"][number][0];
   onConnected?: (c: Connected) => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState<number | null>(null);
+  const menu = useRef<HTMLButtonElement>(null);
+  const nav = useRef<HTMLElement>(null);
+  const pinned = useRef(false);
+  const timer = useRef<number | undefined>(undefined);
+
+  const show = useCallback((index: number | null, pin = false) => {
+    window.clearTimeout(timer.current);
+    pinned.current = pin;
+    setExpanded(index);
+  }, []);
+  const close = useCallback(() => {
+    show(null);
+    setOpen(false);
+  }, [show]);
+  useEffect(() => {
+    function outside(e: Event) {
+      if (e.target instanceof Node && !nav.current?.contains(e.target) && !menu.current?.contains(e.target)) close();
+    }
+    const mobile = matchMedia("(max-width: 980px)");
+    mobile.addEventListener("change", close);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    return () => {
+      window.clearTimeout(timer.current);
+      mobile.removeEventListener("change", close);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [close]);
+
   return (
-    <header id="top" className="masthead" onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
+    <header id="top" className="masthead" onKeyDown={e => {
+      if (e.key !== "Escape") return;
+      if (expanded !== null) {
+        nav.current?.querySelectorAll<HTMLButtonElement>(".nav-trigger")[expanded].focus();
+        show(null);
+      } else if (open) {
+        close();
+        menu.current?.focus();
+      }
+    }}>
       <Brand />
-      <nav id="navigation" className={open ? "expanded" : ""} aria-label="Main">
-        {navigation.map(([key, label]) =>
-          <Link key={key} href={key === "scan" ? "/" : "/" + key}
-            onClick={() => setOpen(false)} aria-current={active === key ? "page" : undefined}>
-            {label}
-          </Link>
-        )}
-        <a className="mobile-bot" href={`https://t.me/${BOT}`} target="_blank" rel="noreferrer">Telegram ↗</a>
+      <nav ref={nav} id="navigation" className={open ? "expanded" : ""} aria-label="Main">
+        {groups.map(({name,items}, i) => {
+          const visible = expanded === i;
+          return (
+            <div key={name} className="nav-group"
+              onPointerEnter={e => {
+                if (open || e.pointerType !== "mouse") return;
+                window.clearTimeout(timer.current);
+                if (!visible) timer.current = window.setTimeout(() => show(i), 90);
+              }}
+              onPointerLeave={e => {
+                if (open || e.pointerType !== "mouse") return;
+                window.clearTimeout(timer.current);
+                if (!pinned.current) timer.current = window.setTimeout(() => show(null), 140);
+              }}>
+              <button className="nav-trigger" type="button" aria-expanded={visible}
+                aria-controls={`nav-links-${i}`} data-active={items.some(([key]) => key === active)}
+                onFocus={e => { if (!visible && !open && e.currentTarget.matches(":focus-visible")) show(null); }}
+                onClick={() => visible && pinned.current ? show(null) : show(i, true)}
+                onKeyDown={e => {
+                  if (e.key !== "ArrowDown") return;
+                  e.preventDefault();
+                  const panel = e.currentTarget.nextElementSibling;
+                  show(i, true);
+                  requestAnimationFrame(() => panel?.querySelector("a")?.focus());
+                }}>
+                {name}
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
+                  <path d="m3 6 5 5 5-5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/>
+                </svg>
+              </button>
+              <div className="nav-links" hidden={!visible} id={`nav-links-${i}`}>
+                {items.map(([key,label,detail]) => (
+                  <Link key={key} href={key === "scan" ? "/" : "/" + key}
+                    aria-current={active === key ? "page" : undefined} onClick={close}>
+                    <span>{label}<small>{detail}</small></span>
+                    <span aria-hidden><Arrow /></span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+        <a className="mobile-bot" href={`https://t.me/${BOT}`} target="_blank" rel="noreferrer">Telegram <Arrow /></a>
       </nav>
       <a className="bot" href={`https://t.me/${BOT}`} target="_blank" rel="noreferrer">
         <TelegramIcon /> Telegram
       </a>
       <ConnectButton onConnected={onConnected ?? (c => router.push("/?wallet=" + c.address))} />
-      <button type="button" className="menu" aria-controls="navigation" aria-label="Toggle navigation"
-        aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button ref={menu} type="button" className="menu" aria-controls="navigation" aria-label="Toggle navigation"
+        aria-expanded={open} onClick={() => {
+          if (open) return close();
+          setOpen(true);
+          requestAnimationFrame(() => nav.current?.querySelector("button")?.focus());
+        }}>
         <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2">
           <path d={open ? "M5 5l14 14M5 19L19 5" : "M2 8h20M2 16h20"} />
         </svg>

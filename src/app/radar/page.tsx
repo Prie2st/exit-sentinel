@@ -4,6 +4,7 @@ import type { radar } from "@/lib/radar";
 import type { ScoutBrief } from "@/lib/scout";
 import { Lab, Stats } from "@/components/lab";
 import { BOT, usd } from "@/components/ui";
+import { Arrow } from "@/components/arrow";
 import Link from "next/link";
 type Rows = Awaited<ReturnType<typeof radar>>;
 export default function Radar() {
@@ -11,6 +12,8 @@ export default function Radar() {
   const [brief, show] = useState<ScoutBrief | null>(null);
   const [failed, error] = useState<string[]>([]);
   const [tab, choose] = useState("All pools");
+  const [selected, highlight] = useState<string | null>(null);
+  const focus = rows?.find(r => r.mint === selected);
   const [id, reload] = useState(0);
   useEffect(() => {
     const c = new AbortController();
@@ -31,27 +34,24 @@ export default function Radar() {
   );
   return (
     <Lab
-      title="Market radar"
+      title={<>Market <br />radar</>}
+      actions={<>
+        <a className="action" href="#pools">Explore pools <Arrow down /></a>
+        <button className="action secondary" onClick={() => {
+          update(null);
+          show(null);
+          error([]);
+          highlight(null);
+          reload(id + 1);
+        }}>Refresh ↻</button>
+      </>}
       active="radar"
-      description="Follow high-volume Solana pools opened in the last 24 hours. Spot creator sales, falling reserves and shifts in trading pressure."
+      description="Spot creator sales, liquidity changes and sell pressure in Solana pools opened in the last 24 hours."
     >
-      <div className="scope">
+      <section className="scope radar-scope">
         <div className="lab-row">
-          <div>
-            <small>Solana / CoinGecko</small>
-            <h2>New pool activity</h2>
-          </div>
-          <button
-            className="lab-btn"
-            onClick={() => {
-              update(null);
-              show(null);
-              error([]);
-              reload(id + 1);
-            }}
-          >
-            Refresh ↻
-          </button>
+          <h2>New pool activity</h2>
+          <small>{rows?.[0] ? "Updated " + new Date(rows[0].at).toLocaleTimeString() : "Solana"} · CoinGecko</small>
         </div>
         <Stats
           items={[
@@ -71,7 +71,11 @@ export default function Radar() {
               <Link
                 key={r.mint}
                 href={"/token?mint=" + r.mint}
-                title={r.symbol + " · " + r.pool.priceChange.h1 + "%"}
+                onPointerEnter={() => highlight(r.mint)}
+                onPointerLeave={() => highlight(null)}
+                onFocus={() => highlight(r.mint)}
+                onBlur={() => highlight(null)}
+                aria-label={r.symbol + " · " + r.pool.priceChange.h1 + "% in one hour"}
               >
                 <span
                   style={{
@@ -84,26 +88,24 @@ export default function Radar() {
                       r.pool.priceChange.h1 < 0 ? "#ff621b" : "#eee",
                   }}
                 />
-                {r.symbol}
+                <b>{r.symbol}</b>
               </Link>
             ))}
           </div>
         )}
-        <p>
-          {rows?.[0] &&
-            "Updated " + new Date(rows[0].at).toLocaleString() + " · "}
-          1h change · orange down, white up · bars capped at 100%
-        </p>
-      </div>
+        <p className="radar-readout">{focus
+          ? `${focus.symbol} · ${focus.pool.priceChange.h1.toFixed(2)}% in 1h · ${usd(focus.pool.reserveUsd)} liquidity`
+          : "1h change · orange down, white up · bars capped at 100%"}</p>
+      </section>
       {failed.length > 0 && (
         <p role="alert">
           Could not load {failed.join(" and ")}. Check the data connection and
           refresh.
         </p>
       )}
-      <section className="panel">
+      <section className="panel" id="pools">
         <h2>Pool signals</h2>
-        <div className="segments">
+        <div className="risk-filters" role="group" aria-label="Filter by pool signal">
           {[
             "All pools",
             "Creator sales",
@@ -117,12 +119,12 @@ export default function Radar() {
             </button>
           ))}
         </div>
-        <p>
+        <details className="lab-note"><summary>How signals are measured</summary><p>
           Top 10 new pools above $10k liquidity. Sales use up to 300 recent
           trades. Reserve loss ≥15%, rising holders with rising reserves, and
           rebounds from −10% to nonnegative hourly moves need a previous
           observation. A dash means unavailable.
-        </p>
+        </p></details>
         {!rows && !failed.includes("radar")
           ? "Scanning pools…"
           : filtered?.length === 0
@@ -130,7 +132,7 @@ export default function Radar() {
             : filtered?.map((r) => (
                 <div className="lab-row signal-line" key={r.mint}>
                   <div>
-                    <Link href={"/token?mint=" + r.mint}>{r.symbol} ↗</Link>
+                    <Link href={"/token?mint=" + r.mint}>{r.symbol} <Arrow /></Link>
                     <small>{r.labels.join(" · ") || "New launch"}</small>
                   </div>
                   <div>
@@ -145,7 +147,7 @@ export default function Radar() {
                     Creator{" "}
                     {r.tx ? (
                       <a href={"https://solscan.io/tx/" + r.tx}>
-                        {usd(r.sold ?? 0)} sold ↗
+                        {usd(r.sold ?? 0)} sold <Arrow />
                       </a>
                     ) : r.sold === null ? (
                       "—"
@@ -161,7 +163,7 @@ export default function Radar() {
                         : ""}
                     </small>
                   </div>
-                  <a href={`https://t.me/${BOT}?start=t_${r.mint}`}>Watch ↗</a>
+                  <a href={`https://t.me/${BOT}?start=t_${r.mint}`}>Watch <Arrow /></a>
                 </div>
               ))}
       </section>
@@ -177,7 +179,7 @@ export default function Radar() {
             ? "No pools passed this screen."
             : brief?.passed.map((t) => (
                 <div className="signal-line" key={t.mint}>
-                  <Link href={"/token?mint=" + t.mint}>{t.symbol} ↗</Link>
+                  <Link href={"/token?mint=" + t.mint}>{t.symbol} <Arrow /></Link>
                   <p>{t.why}</p>
                 </div>
               ))}

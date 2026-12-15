@@ -13,6 +13,9 @@ const shapes = [
 ];
 
 const tools = {
+  radar: "M47 10A26 26 0 1 0 56 21L51 24A20 20 0 1 1 43 15Z M39 18A15 15 0 1 0 46 27L41 29A9 9 0 1 1 36 23Z M28 31Q28 28 33 27L53 6L58 11L37 32Q35 37 31 35Q28 34 28 31Z",
+  replay: "M14 13A25 25 0 1 1 8 36H16A17 17 0 1 0 20 19L27 26H7V6Z M28 21L44 31L28 41Z",
+  performance: "M7 42H17V56H7Z M27 33H37V56H27Z M47 24H57V56H47Z M4 31L22 14L31 21L43 10H36V4H56V23H50V14L32 30L22 23L9 36Z",
   token: "M28 5a22 22 0 1 0 0 44a22 22 0 1 0 0-44 M28 12a15 15 0 1 0 0 30a15 15 0 1 0 0-30 M22 18h17l-4 4H18Z M18 25h17l4 4H22Z M22 32h17l-4 4H18Z M43 46l5-6 12 12-6 6Z",
   cleanup: "M31 26L49 5q4-4 7 0l-1 4-19 21Z M10 30Q22 19 32 29L43 40Q40 51 31 56H7L17 44 4 53Q13 41 10 30Z M10 6l3 7 7 3-7 3-3 7-3-7-6-3 6-3Z M51 24l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z",
   alerts: "M27 11a5 5 0 0 1 10 0q13 4 13 19v5l6 8v4H8v-4l6-8v-5q0-15 13-19M24 50a8 8 0 0 0 16 0Z M3 25q0-11 9-18l3 4q-7 6-7 14Z M61 25q0-11-9-18l-3 4q7 6 7 14Z",
@@ -156,7 +159,7 @@ function animate(canvas: HTMLCanvasElement, art: Artwork, paused: boolean) {
       if (Math.abs(angle - lastAngle) > .001) updateSource(angle);
     } else if (!motion && lastAngle) updateSource(0);
 
-    const reveal = landscape && motion && elapsed < 1.65;
+    const reveal = motion && (landscape ? elapsed < 1.65 : isTool(art) && elapsed < .7);
     let changing = false;
     const paths: Path2D[] = [];
     let x0 = 0, y0 = 0, x1 = cols, y1 = rows;
@@ -191,7 +194,10 @@ function animate(canvas: HTMLCanvasElement, art: Artwork, paused: boolean) {
         const dx = x - pointerX;
         const proximity = Math.max(0, 1 - (dx * dx + dy * dy) / 2500);
         let target = base[i] * (1 + 1.2 * proximity);
-        if (reveal) {
+        if (reveal && !landscape) {
+          const distance = Math.hypot(col - cols / 2, row - rows / 2);
+          target *= Math.min(1, Math.max(0, (elapsed - distance / rows * .55) / .25));
+        } else if (reveal) {
           const phase = elapsed - .85 * (1 - row / rows) - .15 * Math.cos(col * .055);
           target *= Math.min(1, Math.max(0, phase / .6));
         }

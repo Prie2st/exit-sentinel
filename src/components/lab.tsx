@@ -1,38 +1,25 @@
 import { SiteHeader, SiteFooter } from "./ui";
-import Link from "next/link";
+import { ToolIntro } from "./tools";
 export function Lab({
   active,
   title,
   description,
+  actions,
   children,
 }: {
   active: "radar" | "replay" | "performance";
-  title: string;
+  title: React.ReactNode;
   description: string;
+  actions: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <>
       <SiteHeader active={active} />
       <main className="workspace lab">
-        <div className="lab-heading">
-          <h1>
-            {title}
-            <span>.</span>
-          </h1>
-          <p>{description}</p>
-        </div>
-        <div className="segments">
-          {(["radar", "replay", "performance"] as const).map((k) => (
-            <Link
-              key={k}
-              aria-current={active === k ? "page" : undefined}
-              href={"/" + k}
-            >
-              {k}
-            </Link>
-          ))}
-        </div>
+        <ToolIntro tool={active} title={title} description={description}>
+          <div className="lab-actions">{actions}</div>
+        </ToolIntro>
         {children}
       </main>
       <SiteFooter />
