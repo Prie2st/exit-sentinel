@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { RiskChecks } from "@/components/risk-checks";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LevelBadge, LEVEL, SiteFooter, SiteHeader, signedPct, shortAddr, Spinner, TokenIcon, usd } from "@/components/ui";
 import { SEVERITY_RANK, type Severity, type TokenRisk, type WalletScan } from "@/lib/types";
@@ -70,7 +71,7 @@ export default function ScanPage() {
         run(c.address);
       }} />
       <main>
-        <section className={loading || scan || error ? "hero compact" : "hero"}>
+        <section id="scan" className={loading || scan || error ? "hero compact" : "hero"}>
           <h1>Know when<br />to get out<span>.</span></h1>
           <p className="intro">Scan your Solana wallet for risky tokens, get Telegram alerts, and exit to USDC in one tap.</p>
           <form onSubmit={submit}>
@@ -108,22 +109,22 @@ export default function ScanPage() {
           )}
         </section>
         <div className="mx-auto w-full max-w-[1120px] px-4 sm:px-6">
-        {loading && (
-          <div className="mx-auto mt-10 flex max-w-md items-center justify-center gap-2 text-[13px] text-ink" aria-live="polite">
-            <Spinner /> Checking creators, holders, liquidity and trading for each token…
-          </div>
-        )}
+          {loading && (
+            <div className="mx-auto mt-10 flex max-w-md items-center justify-center gap-2 text-[13px] text-ink" aria-live="polite">
+              <Spinner /> Checking creators, holders, liquidity and trading for each token…
+            </div>
+          )}
 
-        {error && !loading && (
-          <div className="mx-auto mt-8 flex max-w-[760px] items-start gap-2 rounded-lg bg-danger-fill px-4 py-3 text-[14px] text-on-danger" role="alert">
-            <span aria-hidden className="font-medium">!</span>
-            <span>{error}</span>
-          </div>
-        )}
+          {error && !loading && (
+            <div className="mx-auto mt-8 flex max-w-[760px] items-start gap-2 rounded-lg bg-danger-fill px-4 py-3 text-[14px] text-on-danger" role="alert">
+              <span aria-hidden className="font-medium">!</span>
+              <span>{error}</span>
+            </div>
+          )}
 
-        {scan && <Results scan={scan} connected={connected} />}
+          {scan && <Results scan={scan} connected={connected} />}
 
-        <HowItWorks />
+          <RiskChecks />
         </div>
       </main>
       <SiteFooter />
@@ -307,37 +308,5 @@ function Fact({ k, v, mono }: { k: string; v: string; mono?: boolean }) {
       <dt className="text-[12px] text-ink-subtle">{k}</dt>
       <dd className={`truncate text-ink-strong ${mono ? "font-mono text-[12px]" : ""}`}>{v}</dd>
     </div>
-  );
-}
-
-function HowItWorks() {
-  const items = [
-    ["The creator is selling", "We watch the wallet that launched the token and flag its sales, with links to each transaction."],
-    ["Holders are leaving", "A falling holder count is often the first sign, before the price moves."],
-    ["Liquidity can be pulled", "Unlocked liquidity on a young pool means whoever added it can take it away."],
-    ["Too few hold too much", "When 10 wallets own most of the supply, any one of them can crash it."],
-    ["Selling pressure right now", "Sellers outnumbering buyers and a fast price drop on the main pool."],
-    ["Can you actually get out?", "Your position compared with the token's liquidity, and freeze or honeypot risks."],
-  ];
-  return (
-    <section id="how" className="mt-24 border-t border-hairline pt-10">
-      <div className="grid gap-6 md:grid-cols-[5fr_7fr]">
-        <h2 className="text-[24px] font-medium leading-[30px] tracking-[-0.02em] text-ink-strong text-balance">
-          What we check <span className="text-ink-subtle">for every token you hold.</span>
-        </h2>
-        <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2">
-          {items.map(([t, d]) => (
-            <div key={t}>
-              <dt className="text-[14px] font-medium text-ink-strong">{t}</dt>
-              <dd className="mt-1 text-[14px] text-ink-subtle">{d}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-      <p className="mt-8 text-[12px] leading-4 text-ink-subtle">
-        All data from CoinGecko&apos;s onchain API: token info, top holders, holder history, pools, trades and the creator&apos;s wallet trades.
-        Signals point to risk; they can&apos;t predict the future.
-      </p>
-    </section>
   );
 }

@@ -48,7 +48,17 @@ export function SiteHeader({ active, onConnected }: {
 
 export function SiteFooter() {
   return (
-    <footer className="mt-24 border-t border-hairline">
+    <footer className="site-footer">
+      <div className="footer-links">
+        <Link className="brand" href="/" aria-label="Exit Sentinel home"><Mark />Exit Sentinel</Link>
+        <nav aria-label="Footer">
+          <Link href="/#how">What we check</Link>
+          <Link href="/token">Check token</Link>
+          <Link href="/alerts">Alerts</Link>
+          <Link href="/activity">Activity</Link>
+          <a href={`https://t.me/${BOT}`} target="_blank" rel="noreferrer">Telegram ↗</a>
+        </nav>
+      </div>
       <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-2 px-4 py-8 text-[12px] leading-4 text-ink-subtle sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <p>
           <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="text-ink hover:text-ink-strong hover:underline">
@@ -56,7 +66,7 @@ export function SiteFooter() {
           </a>{" "}
           · Swaps by Jupiter
         </p>
-        <p>Built for the Long Tail hackathon on Solana. Signals, not financial advice.</p>
+        <p>Built for the Long Tail hackathon on Solana. For information only.</p>
       </div>
     </footer>
   );

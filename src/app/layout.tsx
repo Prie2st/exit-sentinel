@@ -1,6 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import "@fontsource-variable/inter";
-import "@fontsource-variable/geist-mono";
+import "@fontsource-variable/roboto";
+import "@fontsource-variable/azeret-mono";
 import "./globals.css";
 
 export const metadata: Metadata = {
