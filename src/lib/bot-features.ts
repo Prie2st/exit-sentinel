@@ -542,8 +542,8 @@ export async function historyScreen(chat: string): Promise<Screen> {
 
 // =============================== Images ===============================
 
-export async function sendReport(chat: string, mint: string) {
-  await uploading(chat);
+/** The public report image for a token: only public market and on-chain data, never chat or wallet details. */
+export async function buildReport(mint: string) {
   const p = await tokenProfile(mint);
   const ex = await explainMove(p.risk).catch(() => null);
   const v = await agentVerdict(p.risk, ex);
@@ -571,6 +571,12 @@ export async function sendReport(chat: string, mint: string) {
     qr,
     at: new Date().toISOString().slice(0, 16).replace("T", " ") + " UTC",
   });
+  return { png, p, v, link };
+}
+
+export async function sendReport(chat: string, mint: string) {
+  await uploading(chat);
+  const { png, p, v, link } = await buildReport(mint);
   await sendPng(chat, png, `🖼 <b>${esc(p.symbol)}</b> · ${ACTION_LABEL[v.action]}\n${esc(v.reason)}\n\n<a href="${link}">Live report</a> · Data by CoinGecko API · Not financial advice`, [
     [
       { text: "🔄 Refresh", callback_data: `rep:${mint}` },
