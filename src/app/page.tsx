@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { RiskChecks } from "@/components/risk-checks";
+import { SignalArt } from "@/components/signal-art";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LevelBadge, LEVEL, SiteFooter, SiteHeader, signedPct, shortAddr, Spinner, TokenIcon, usd } from "@/components/ui";
 import { SEVERITY_RANK, type Severity, type TokenRisk, type WalletScan } from "@/lib/types";
@@ -72,6 +73,7 @@ export default function ScanPage() {
       }} />
       <main>
         <section id="scan" className={loading || scan || error ? "hero compact" : "hero"}>
+          {!loading && !scan && !error && <SignalArt index="terrain" />}
           <h1>Know when<br />to get out<span>.</span></h1>
           <p className="intro">Scan your Solana wallet for risky tokens, get Telegram alerts, and exit to USDC in one tap.</p>
           <form onSubmit={submit}>

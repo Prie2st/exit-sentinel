@@ -12,124 +12,270 @@ const shapes = [
   "M13 27H19V19A14 14 0 0 1 47 19V21H39V19A6 6 0 0 0 27 19V27H51V55H13Z M30 41A5 5 0 1 1 34 41L35 48H29Z",
 ];
 
-function sample(index: number | undefined, cols: number, rows: number) {
+type Artwork = "terrain" | "wordmark" | number;
+
+function createMask(art: Artwork, cols: number, rows: number) {
   const mask = document.createElement("canvas");
   mask.width = cols;
   mask.height = rows;
   const ctx = mask.getContext("2d", { willReadFrequently: true })!;
-  if (index === undefined) {
-    ctx.font = 'bold 50px "Roboto Variable", sans-serif';
-    ctx.letterSpacing = "-1.5px";
-    const title = "Exit Sentinel";
-    const metrics = ctx.measureText(title);
-    const height = metrics.actualBoundingBoxAscent + metrics.actualBoundingBoxDescent;
-    ctx.scale((cols - 4) / metrics.width, (rows - 6) / height);
-    ctx.fillText(title, 1, metrics.actualBoundingBoxAscent + 3);
-  } else {
-    ctx.translate((cols - 64) / 2, 0);
-    ctx.fill(new Path2D(shapes[index]), "evenodd");
-  }
-  return ctx.getImageData(0, 0, cols, rows).data;
+  const shape = typeof art === "number" ? new Path2D(shapes[art]) : null;
+
+  return (angle: number, terrain?: HTMLImageElement) => {
+    ctx.clearRect(0, 0, cols, rows);
+    ctx.save();
+    if (terrain) {
+      ctx.drawImage(terrain, 0, 0, cols, rows);
+    } else if (shape) {
+      // Project the front and the thickness of the glyph into the sample grid.
+      const depth = Math.sin(angle) * 8;
+      const width = Math.cos(angle);
+      const scale = rows / 62;
+      for (let layer = 0; layer <= 12; layer++) {
+        ctx.setTransform(scale * width, 0, 0, scale,
+          cols / 2 + scale * (depth * (layer / 12 - .5) - 32 * width), 0);
+        ctx.fillStyle = layer === 12 ? "#161616" : "#555";
+        ctx.fill(shape, "evenodd");
+      }
+    } else {
+      ctx.font = 'bold 50px "Roboto Variable", sans-serif';
+      ctx.letterSpacing = "-1.5px";
+      const title = "Exit Sentinel";
+      const m = ctx.measureText(title);
+      ctx.scale((cols - 4) / m.width, (rows - 6) / (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent));
+      ctx.fillText(title, 1, m.actualBoundingBoxAscent + 3);
+    }
+    ctx.restore();
+    return ctx.getImageData(0, 0, cols, rows).data;
+  };
 }
 
-export function SignalArt({ index, paused = false }: { index?: number; paused?: boolean }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const time = useRef(0);
-  const wordmark = index === undefined;
-  useEffect(() => {
-    const canvas = ref.current!;
-    const ctx = canvas.getContext("2d")!;
-    const cols = wordmark ? 208 : 82;
-    const rows = wordmark ? 36 : 62;
-    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
-    let pixels = sample(index, cols, rows);
-    let frame = 0, last = 0, visible = false, hover = 0;
-    let x = -100, y = -100, inside = false, pulse = -1;
-    const amber = index === undefined || index % 2 === 1;
+// Blend in seconds so that a high-refresh screen and a slower phone agree.
+function ease(current: number, target: number, dt: number) {
+  const rate = target > current ? 30 : 6;
+  const next = target + (current - target) * Math.exp(-rate * dt);
+  return Math.abs(next - target) < .02 ? target : next;
+}
 
-    function draw(now: number) {
-      frame = 0;
-      if (!visible) return;
-      const motion = !paused && !reduce.matches;
-      if (motion && last && now - last < 32) return schedule();
-      const dt = Math.min((now - last) / 1000, .05);
-      last = now;
-      if (motion) time.current += dt;
-      const t = time.current;
-      hover += (Number(inside) - hover) * (motion ? .24 : 1);
-      if (pulse >= 0 && motion) pulse = pulse > 70 ? -1 : pulse + 55 * dt;
-      ctx.clearRect(0, 0, cols, rows);
-      ctx.fillStyle = amber ? "#ffa600" : "#fff";
-      // Batch the base field and the contrasting cursor highlight separately.
-      const highlight = new Path2D();
-      ctx.beginPath();
-      for (let j = 0; j < rows; j++) {
-        for (let i = 0; i < cols; i++) {
-          const coverage = pixels[(j * cols + i) * 4 + 3] / 255;
-          const dx = i - x, dy = j - y;
-          const d = hover || pulse >= 0 ? Math.sqrt(dx * dx + dy * dy) : 100;
-          const focus = hover * Math.max(0, 1 - d / 18);
-          const wave = pulse < 0 ? 0 : Math.max(0, 1 - Math.abs(d - pulse) / 5) * (1 - pulse / 72);
-          const shift = motion ? (focus * focus * 4 + wave * 2) / (d + 1) : 0;
-          const light = wordmark || !coverage ? 1 : .91 + .065 * Math.sin(j * .17 - t * 2 + i * .06);
-          const r = Math.min(.495, .065 + coverage * .43 * light + .24 * (focus + wave));
-          const px = i + .5 + dx * shift, py = j + .5 + dy * shift;
-          const path = focus + wave > .32 ? highlight : ctx;
-          path.moveTo(px + r, py);
-          path.arc(px, py, r, 0, Math.PI * 2);
-        }
+function animate(canvas: HTMLCanvasElement, art: Artwork, paused: boolean) {
+  const ctx = canvas.getContext("2d")!;
+  const landscape = art === "terrain";
+  const symbol = typeof art === "number";
+  const surface = landscape ? canvas.parentElement! : canvas;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const terrain = landscape ? new Image() : undefined;
+  let visible = false, disposed = false, ready = false, frame = 0, last = 0;
+  let cols = 0, rows = 0, pitch = 0, left = 0, top = 0;
+  let sample: ReturnType<typeof createMask>;
+  let sizes = new Float32Array(), base = new Float32Array();
+  // Repaint only the active trail after the mountains have settled.
+  let dirty = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+  const palette = Array.from({ length: 48 }, (_, i) => {
+    const density = i / 32;
+    const red = 255 - Math.max(0, density - .85) * 315;
+    return `rgb(${red | 0} ${Math.max(22, 222 - density * 162) | 0} ${Math.max(0, 180 - density * 212) | 0})`;
+  });
+  let tones = new Uint8Array();
+  let releaseTimer = 0;
+  let pointerX = -Infinity, pointerY = -Infinity;
+  let elapsed = 0, rotation = 0, lastAngle = NaN, first = true;
+
+  function schedule() {
+    if (visible && ready && !frame && !disposed) frame = requestAnimationFrame(draw);
+  }
+
+  function updateSource(angle: number) {
+    const pixels = sample(angle, terrain);
+    for (let i = 0; i < base.length; i++) {
+      const shade = pixels[4 * i];
+      if (landscape) {
+        const density = shade / 170;
+        base[i] = Math.sqrt(density) * pitch * .56;
+        tones[i] = Math.min(palette.length - 1, Math.round(density * 32));
+      } else {
+        const strength = pixels[4 * i + 3] / 255 * (1 - shade / 255);
+        base[i] = pitch * (.05 + strength * .45);
       }
-      ctx.fill();
-      ctx.fillStyle = amber ? "#fff" : "#ffa600";
-      ctx.fill(highlight);
-      if (motion && (!wordmark || Math.abs(Number(inside) - hover) > .001 || pulse >= 0)) schedule();
     }
+    lastAngle = angle;
+  }
 
-    function schedule() {
-      if (visible && !frame) frame = requestAnimationFrame(draw);
+  function resize() {
+    if (disposed) return;
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    if (terrain) {
+      const url = window.innerWidth <= 760 ? "/small-height.png" : "/range-height.png";
+      if (terrain.getAttribute("src") !== url) {
+        ready = false;
+        terrain.src = url;
+        return;
+      }
+      if (!terrain.complete || !terrain.naturalWidth) return;
     }
-    function point(e: PointerEvent) {
-      const box = canvas.getBoundingClientRect();
-      x = (e.clientX - box.left) / box.width * cols;
-      y = (e.clientY - box.top) / box.height * rows;
-      inside = true;
-      if (e.type === "pointerdown" && !reduce.matches && !paused) pulse = 0;
-      schedule();
-    }
-    function leave() { inside = false; schedule(); }
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      schedule();
-    });
-    observer.observe(canvas);
-    const resize = new ResizeObserver(() => {
-      const scale = Math.min(3, window.devicePixelRatio);
-      canvas.width = Math.round(canvas.clientWidth * scale);
-      canvas.height = Math.round(canvas.clientHeight * scale);
-      ctx.setTransform(canvas.width / cols, 0, 0, canvas.height / rows, 0, 0);
-      last = 0;
-      schedule();
-    });
-    resize.observe(canvas);
-    if (wordmark) document.fonts.ready.then(() => {
-      pixels = sample(index, cols, rows);
-      schedule();
-    });
-    canvas.addEventListener("pointermove", point);
-    canvas.addEventListener("pointerdown", point);
-    canvas.addEventListener("pointerleave", leave);
-    reduce.addEventListener("change", schedule);
-    return () => {
-      visible = false;
-      observer.disconnect();
-      resize.disconnect();
-      cancelAnimationFrame(frame);
-      canvas.removeEventListener("pointermove", point);
-      canvas.removeEventListener("pointerdown", point);
-      canvas.removeEventListener("pointerleave", leave);
-      reduce.removeEventListener("change", schedule);
-    };
-  }, [index, paused, wordmark]);
+    const scale = Math.min(2, devicePixelRatio);
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    ctx.setTransform(canvas.width / w, 0, 0, canvas.height / h, 0, 0);
+    pitch = landscape ? Math.min(8, Math.max(4, w / 200)) : symbol ? Math.min(10, h / 50) : w / 208;
+    cols = Math.ceil(w / pitch);
+    rows = Math.ceil(h / pitch);
+    left = (w - (cols - 1) * pitch) / 2;
+    top = (h - (rows - 1) * pitch) / 2;
+    sample = createMask(art, cols, rows);
+    sizes = new Float32Array(cols * rows);
+    base = new Float32Array(cols * rows);
+    tones = new Uint8Array(cols * rows);
+    updateSource(0);
+    first = true;
+    ready = true;
+    schedule();
+  }
 
-  return <canvas ref={ref} className={wordmark ? "footer-wordmark" : "signal-art"} aria-hidden />;
+  function draw(now: number) {
+    frame = 0;
+    if (!ready || !visible) return;
+    const dt = last ? Math.min(.05, (now - last) / 1000) : 1 / 60;
+    last = now;
+    const motion = !paused && !reduced.matches;
+    const hovered = Number.isFinite(pointerX);
+    elapsed += dt;
+    // Finish the turn on exit, leaving the glyph facing forward.
+    if (symbol && motion && (hovered || rotation > 0)) {
+      rotation = (rotation + dt / 2.5) % 1;
+      if (!hovered && (rotation < .05 || rotation > .95)) rotation = 0;
+      const progress = Math.max(0, Math.min(1, (rotation - .04) / .91));
+      const angle = Math.PI * (1 - Math.cos(progress * Math.PI));
+      if (Math.abs(angle - lastAngle) > .001) updateSource(angle);
+    } else if (!motion && lastAngle) updateSource(0);
+
+    const reveal = landscape && motion && elapsed < 1.65;
+    let changing = false;
+    const paths: Path2D[] = [];
+    let x0 = 0, y0 = 0, x1 = cols, y1 = rows;
+    if (landscape && !first && !reveal) {
+      const margin = pitch * 2;
+      const minX = Math.floor(Math.min(dirty.x0, hovered ? pointerX - 50 : Infinity) - margin);
+      const minY = Math.floor(Math.min(dirty.y0, hovered ? pointerY - 50 : Infinity) - margin);
+      const maxX = Math.ceil(Math.max(dirty.x1, pointerX + 50) + margin);
+      const maxY = Math.ceil(Math.max(dirty.y1, pointerY + 50) + margin);
+      if (maxX < 0 || maxY < 0 || minX >= cols * pitch || minY >= rows * pitch) return;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(minX, minY, maxX - minX, maxY - minY);
+      ctx.clip();
+      x0 = Math.max(0, Math.floor(minX / pitch) - 2);
+      y0 = Math.max(0, Math.floor(minY / pitch) - 2);
+      x1 = Math.min(cols, Math.ceil(maxX / pitch) + 2);
+      y1 = Math.min(rows, Math.ceil(maxY / pitch) + 2);
+    }
+    dirty = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!landscape) {
+      ctx.fillStyle = art === "wordmark" || (typeof art === "number" && art % 2) ? "#ffa600" : "#fff";
+      ctx.beginPath();
+    }
+    for (let row = y0; row < y1; row++) {
+      const y = top + row * pitch;
+      const dy = y - pointerY;
+      for (let col = x0, i = row * cols + x0; col < x1; col++, i++) {
+        if (!base[i]) continue;
+        const x = left + col * pitch;
+        const dx = x - pointerX;
+        const proximity = Math.max(0, 1 - (dx * dx + dy * dy) / 2500);
+        let target = base[i] * (1 + 1.2 * proximity);
+        if (reveal) {
+          const phase = elapsed - .85 * (1 - row / rows) - .15 * Math.cos(col * .055);
+          target *= Math.min(1, Math.max(0, phase / .6));
+        }
+        const radius = first || !motion ? target : ease(sizes[i], target, dt);
+        changing ||= radius !== target;
+        sizes[i] = radius;
+        if (landscape && radius !== base[i]) {
+          dirty.x0 = Math.min(dirty.x0, x);
+          dirty.y0 = Math.min(dirty.y0, y);
+          dirty.x1 = Math.max(dirty.x1, x);
+          dirty.y1 = Math.max(dirty.y1, y);
+        }
+        if (radius < .35) continue;
+        const path = landscape ? (paths[tones[i]] ??= new Path2D()) : ctx;
+        path.moveTo(x + radius, y);
+        path.arc(x, y, radius, 0, Math.PI * 2);
+      }
+    }
+    if (landscape) {
+      paths.forEach((path, tone) => {
+        ctx.fillStyle = palette[tone];
+        ctx.fill(path);
+      });
+      if (!first && !reveal) ctx.restore();
+    } else ctx.fill();
+    const firstFrame = first;
+    first = false;
+    if (canvas.dataset.fallback) delete canvas.dataset.fallback;
+    if (motion && (changing || reveal || (symbol && (hovered || rotation > 0)))) schedule();
+    else if (landscape && !firstFrame && !hovered) {
+      // Restore the full grid once after clipped redraws to clear edge antialiasing.
+      first = true;
+      schedule();
+    } else last = 0;
+  }
+
+  function point(event: PointerEvent) {
+    if (paused || reduced.matches) return;
+    window.clearTimeout(releaseTimer);
+    const bounds = canvas.getBoundingClientRect();
+    pointerX = event.clientX - bounds.left;
+    pointerY = event.clientY - bounds.top;
+    schedule();
+  }
+  function leave() {
+    pointerX = pointerY = -Infinity;
+    schedule();
+  }
+  function release(event: PointerEvent) {
+    // A tap may begin and end between frames. Give its dots time to expand.
+    if (event.pointerType === "touch") releaseTimer = window.setTimeout(leave, 180);
+    else leave();
+  }
+  const viewport = new IntersectionObserver(([entry]) => {
+    visible = entry.isIntersecting;
+    if (!visible) last = 0;
+    schedule();
+  });
+  const size = new ResizeObserver(resize);
+  if (terrain) {
+    terrain.onload = resize;
+    terrain.onerror = () => { canvas.dataset.fallback = "true"; };
+  }
+  if (art === "wordmark") document.fonts.ready.then(resize);
+  size.observe(canvas);
+  viewport.observe(canvas);
+  surface.addEventListener("pointermove", point);
+  surface.addEventListener("pointerdown", point);
+  surface.addEventListener("pointerleave", release);
+  surface.addEventListener("pointercancel", leave);
+  reduced.addEventListener("change", leave);
+  window.addEventListener("scroll", leave, { passive: true });
+  return () => {
+    disposed = true;
+    cancelAnimationFrame(frame);
+    window.clearTimeout(releaseTimer);
+    viewport.disconnect();
+    size.disconnect();
+    surface.removeEventListener("pointermove", point);
+    surface.removeEventListener("pointerdown", point);
+    surface.removeEventListener("pointerleave", release);
+    surface.removeEventListener("pointercancel", leave);
+    reduced.removeEventListener("change", leave);
+    window.removeEventListener("scroll", leave);
+  };
+}
+
+export function SignalArt({ index, paused = false }: { index?: number | "terrain"; paused?: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  const art = index ?? "wordmark";
+  useEffect(() => animate(ref.current!, art, paused), [art, paused]);
+  const name = art === "terrain" ? "mountain-art" : art === "wordmark" ? "footer-wordmark" : "signal-art";
+  return <canvas ref={ref} className={name} aria-hidden />;
 }
