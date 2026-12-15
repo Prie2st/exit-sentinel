@@ -301,3 +301,8 @@
   .log-table td:first-child { text-wrap: balance; }
   .log-table td span { display: block; margin: 0; }
 }
+
+/* Memo: sourced figures and tiles are links, but shouldn't look like underlined text links. */
+.report-panel a.memo-link { text-decoration: none; color: inherit; }
+.report-panel a.memo-link:hover { color: inherit; }
+.report-panel a.memo-fig:hover, .report-panel a.memo-fig:focus-visible { color: #fff; }

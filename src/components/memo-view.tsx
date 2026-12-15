@@ -39,7 +39,7 @@ const host = (href: string) => {
 function Sourced({ fact, children, className = "", block = false }: { fact: MemoFact | undefined; children: ReactNode; className?: string; block?: boolean }) {
   if (!fact) return <span className={className}>{children}</span>;
   return (
-    <a href={fact.source.href} target="_blank" rel="noreferrer" className={`group relative ${block ? "block" : "inline"} ${className}`} aria-label={`${fact.text}. Source: ${fact.source.label}`}>
+    <a href={fact.source.href} target="_blank" rel="noreferrer" className={`memo-link group relative ${block ? "block" : "inline"} ${className}`} aria-label={`${fact.text}. Source: ${fact.source.label}`}>
       {children}
       <span
         role="tooltip"
@@ -58,44 +58,69 @@ function Sourced({ fact, children, className = "", block = false }: { fact: Memo
 // A figure right before a citation: a date, money, a percentage, a multiple or a plain number.
 const FIGURE = /\d{4}-\d{2}-\d{2}|[−+-]?\$?\d[\d,]*(?:\.\d+)?(?:\s?[kMB])?(?:%|×|x\b)?(?:\/100)?/g;
 
-/** Memo text with each cited figure highlighted (citation markers removed). */
+const digits = (s: string) => s.replace(/[^\d.]/g, "");
+
+/** Which cited fact a figure comes from: the one whose text contains the same number. */
+function factFor(figure: string, cited: MemoFact[]): MemoFact | undefined {
+  const d = digits(figure);
+  if (!d || d === ".") return undefined;
+  return cited.find((f) => (f.text.match(FIGURE) ?? []).some((x) => digits(x) === d));
+}
+
+const HIGHLIGHT =
+  "memo-fig whitespace-nowrap rounded-md bg-[rgba(255,98,27,0.14)] px-1 py-px font-semibold text-ink-strong no-underline transition-colors hover:bg-[#ff621b] hover:text-white focus-visible:bg-[#ff621b] focus-visible:text-white";
+
+/** Memo text with each cited figure highlighted and linked to its own fact (citation markers removed). */
 function Rich({ text, byId }: { text: string; byId: Map<string, MemoFact> }) {
   const norm = text.replace(/\[(F\d+(?:\s*,\s*F\d+)+)\]/g, (_, list: string) => list.split(/\s*,\s*/).map((x) => `[${x}]`).join(""));
-  const parts = norm.split(/(\[F\d+\])/g);
-  const out: ReactNode[] = [];
-  for (let i = 0; i < parts.length; i++) {
-    const part = parts[i];
-    if (/^\[F\d+\]$/.test(part)) continue; // handled with the text before it
-    const cite = parts[i + 1]?.match(/^\[(F\d+)\]$/)?.[1];
-    const fact = cite ? byId.get(cite) : undefined;
-    if (!fact) {
-      out.push(<span key={i}>{part}</span>);
-      continue;
-    }
-    const matches = [...part.matchAll(FIGURE)];
-    const last = matches[matches.length - 1];
-    if (!last || last.index === undefined) {
-      out.push(
-        <span key={i}>
-          {part}
-          <Sourced fact={fact} className="ml-1 inline-block align-middle">
-            <span className="inline-block h-2 w-2 rounded-full" style={{ background: ORANGE }} />
-          </Sourced>
-        </span>,
-      );
-      continue;
-    }
-    out.push(
-      <span key={i}>
-        {part.slice(0, last.index)}
-        <Sourced fact={fact} className="whitespace-nowrap rounded-md bg-[rgba(255,98,27,0.14)] px-1 py-px font-semibold text-ink-strong transition-colors hover:bg-[#ff621b] hover:text-white focus-visible:bg-[#ff621b] focus-visible:text-white">
-          {last[0]}
-        </Sourced>
-        {part.slice(last.index + last[0].length)}
-      </span>,
-    );
+  // Split into text chunks, each followed by the citations right after it.
+  const chunks: { text: string; cited: MemoFact[] }[] = [];
+  for (const piece of norm.split(/((?:\s*\[F\d+\])+)/g)) {
+    if (/^(\s*\[F\d+\])+$/.test(piece)) {
+      const ids = [...piece.matchAll(/F\d+/g)].map((m) => m[0]);
+      const last = chunks[chunks.length - 1];
+      if (last) last.cited.push(...ids.map((id) => byId.get(id)).filter((f): f is MemoFact => !!f));
+    } else chunks.push({ text: piece, cited: [] });
   }
-  return <>{out}</>;
+  return (
+    <>
+      {chunks.map((c, i) => {
+        if (!c.cited.length) return <span key={i}>{c.text}</span>;
+        const nodes: ReactNode[] = [];
+        let pos = 0;
+        let used = 0;
+        for (const m of c.text.matchAll(FIGURE)) {
+          const fact = factFor(m[0], c.cited);
+          if (!fact || m.index === undefined) continue;
+          nodes.push(c.text.slice(pos, m.index));
+          nodes.push(
+            <Sourced key={`${i}-${m.index}`} fact={fact} className={HIGHLIGHT}>
+              {m[0]}
+            </Sourced>,
+          );
+          pos = m.index + m[0].length;
+          used++;
+        }
+        nodes.push(c.text.slice(pos));
+        // Nothing in the sentence matched a figure: link its last number to the first citation.
+        if (!used) {
+          const all = [...c.text.matchAll(FIGURE)];
+          const last = all[all.length - 1];
+          if (last?.index !== undefined)
+            return (
+              <span key={i}>
+                {c.text.slice(0, last.index)}
+                <Sourced fact={c.cited[0]} className={HIGHLIGHT}>
+                  {last[0]}
+                </Sourced>
+                {c.text.slice(last.index + last[0].length)}
+              </span>
+            );
+        }
+        return <span key={i}>{nodes}</span>;
+      })}
+    </>
+  );
 }
 
 function Tiles({ tiles, byId }: { tiles: NonNullable<MemoData["visual"]>["tiles"]; byId: Map<string, MemoFact> }) {
