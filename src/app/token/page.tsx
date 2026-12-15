@@ -8,6 +8,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { LevelBadge, LEVEL, shortAddr, signedPct, SiteFooter, SiteHeader, Spinner, TokenIcon, usd } from "@/components/ui";
 import type { TokenProfile } from "@/lib/token-profile";
 import { SEVERITY_RANK } from "@/lib/types";
+import { multipleText } from "@/lib/sizing";
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const EXAMPLES = [
@@ -138,6 +139,7 @@ function keyFacts(p: TokenProfile): { tone: "bad" | "warn" | "ok"; text: string 
     const lp = h.launchpad?.graduated ? `, and left its launchpad on ${date(h.launchpad.graduatedAt)}` : h.launchpad ? `, and is still on its launchpad (${Math.round(h.launchpad.progressPct ?? 0)}% to graduating)` : "";
     out.push({ tone: h.ageDays < 7 ? "warn" : "ok", text: `It first traded ${age(h.ageDays)} ago (${date(h.firstSeen)})${lp}.${h.ageDays < 7 ? " Very new tokens are the most likely to collapse." : ""}` });
   }
+  if (h.ran && h.ran.multiple >= 3) out.push({ tone: "warn", text: `It has already run ${multipleText(h.ran.multiple)} since its first trade at ${price(h.ran.firstPrice)}. Early buyers are sitting on big gains they can sell into you.` });
   if (h.peak && h.fromPeakPct !== null) {
     const down = -h.fromPeakPct;
     out.push({
@@ -151,9 +153,14 @@ function keyFacts(p: TokenProfile): { tone: "bad" | "warn" | "ok"; text: string 
   if (p.holders.top10Pct !== null) out.push({ tone: p.holders.top10Pct >= 50 ? "bad" : p.holders.top10Pct >= 30 ? "warn" : "ok", text: `The 10 largest wallets hold ${p.holders.top10Pct.toFixed(0)}% of the supply (pools included).` });
   if (p.holders.change7dPct !== null && Math.abs(p.holders.change7dPct) >= 1)
     out.push({ tone: p.holders.change7dPct < -3 ? "warn" : "ok", text: `Holders ${p.holders.change7dPct < 0 ? "fell" : "grew"} ${Math.abs(p.holders.change7dPct).toFixed(1)}% this week, to ${p.holders.count?.toLocaleString("en-US")}.` });
+  if (p.market.maxPositionUsd !== null)
+    out.push({
+      tone: p.market.maxPositionUsd < 500 ? "bad" : p.market.maxPositionUsd < 2000 ? "warn" : "ok",
+      text: `Suggested max position: ${p.market.maxPositionCapped ? "at least" : "about"} ${big(p.market.maxPositionUsd)}. Above that, selling it all in one go would cost over 2% more than normal pool fees (measured with live Jupiter quotes).`,
+    });
   if (p.market.liquidityUsd !== null && p.market.liquidityUsd < 20_000) out.push({ tone: "bad", text: `Only ${big(p.market.liquidityUsd)} of liquidity: even a small sale moves the price a lot.` });
   if (!p.about.twitter && !p.about.websites.length && !p.about.telegram) out.push({ tone: "warn", text: "No website or social accounts are listed for it." });
-  return out.slice(0, 8);
+  return out.slice(0, 9);
 }
 
 function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
@@ -217,6 +224,7 @@ function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
             <Fact k="Peak" v={p.history.peak ? `${price(p.history.peak.priceUsd)} · ${date(p.history.peak.date)}` : "–"} />
             <Fact k="From peak" v={p.history.fromPeakPct !== null ? signedPct(p.history.fromPeakPct) : "–"} />
             <Fact k="Low" v={p.history.low ? `${price(p.history.low.priceUsd)} · ${date(p.history.low.date)}` : "–"} />
+            <Fact k="Since first trade" v={p.history.ran ? `${multipleText(p.history.ran.multiple)} (from ${price(p.history.ran.firstPrice)})` : "–"} />
             <Fact k="First traded" v={date(p.history.firstSeen)} />
             <Fact k="Age" v={age(p.history.ageDays)} />
             <Fact k="Launchpad" v={p.history.launchpad ? (p.history.launchpad.graduated ? `graduated ${date(p.history.launchpad.graduatedAt)}` : `${Math.round(p.history.launchpad.progressPct ?? 0)}% to graduating`) : "–"} />

@@ -3,6 +3,7 @@
 
 import { SEVERITY_RANK, type Severity, type TokenRisk, type WalletScan } from "./types";
 import type { TokenProfile } from "./token-profile";
+import { multipleText } from "./sizing";
 import type { Button } from "./telegram";
 
 const MAX_CHARS = 3800; // Telegram's limit is 4096; leave room for the footer.
@@ -99,6 +100,7 @@ export function historyLines(p: TokenProfile): string[] {
       `📅 First traded ${ageText(h.ageDays)} ago (${day(h.firstSeen)})` +
         (h.launchpad ? (h.launchpad.graduated ? `, left its launchpad ${day(h.launchpad.graduatedAt)}` : `, still on its launchpad (${Math.round(h.launchpad.progressPct ?? 0)}%)`) : ""),
     );
+  if (h.ran) out.push(`🚀 Since its first trade (${price(h.ran.firstPrice)}): <b>${multipleText(h.ran.multiple)}</b>`);
   if (h.peak && h.fromPeakPct !== null) out.push(`🏔 Peak ${price(h.peak.priceUsd)} on ${day(h.peak.date)}: now <b>${pct(h.fromPeakPct)}</b> from it`);
   const ch = [h.change.d1 !== null ? `24h ${pct(h.change.d1)}` : "", h.change.d7 !== null ? `7d ${pct(h.change.d7)}` : "", h.change.d30 !== null ? `30d ${pct(h.change.d30)}` : ""].filter(Boolean);
   if (ch.length) out.push(`📈 ${ch.join(" · ")}`);
@@ -106,6 +108,10 @@ export function historyLines(p: TokenProfile): string[] {
   const m = p.market;
   const mk = [m.marketCapUsd ? `Market cap ${big(m.marketCapUsd)}` : "", m.volume24hUsd ? `24h volume ${big(m.volume24hUsd)}` : "", p.about.marketCapRank ? `rank #${p.about.marketCapRank}` : ""].filter(Boolean);
   if (mk.length) out.push(`💰 ${mk.join(" · ")}`);
+  if (m.maxPositionUsd !== null)
+    out.push(
+      `📏 Suggested max position: <b>${m.maxPositionCapped ? "at least " : "about "}${big(m.maxPositionUsd)}</b>. Above that, selling in one go costs over 2% more than normal fees (from live Jupiter quotes)`,
+    );
   if (p.topTradersProfitUsd && p.topTradersProfitUsd > 1000)
     out.push(`🤑 Top 10 traders already took ${big(p.topTradersProfitUsd)} profit${p.traders.some((t) => t.isCreator) ? " (the creator is one of them)" : ""}`);
   if (p.about.gtScore !== null) out.push(`🦎 GeckoTerminal score ${Math.round(p.about.gtScore)}/100`);

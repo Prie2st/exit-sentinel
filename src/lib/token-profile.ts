@@ -6,6 +6,8 @@
 import "server-only";
 import { coinListing, tokenData, tokenDailyCandles, tokenInfoFull, tokenPools, topTraders, type CoinListing } from "./coingecko";
 import { scanToken } from "./risk";
+import { order } from "./jupiter";
+import { alreadyRan, maxFromQuotes } from "./sizing";
 import type { TokenRisk } from "./types";
 
 async function settle<T>(p: Promise<T>): Promise<T | null> {
@@ -35,7 +37,7 @@ export type TokenProfile = {
     marketCapRank: number | null;
     watchlists: number | null;
   };
-  market: { priceUsd: number | null; marketCapUsd: number | null; fdvUsd: number | null; volume24hUsd: number | null; liquidityUsd: number | null; pools: number };
+  market: { priceUsd: number | null; marketCapUsd: number | null; fdvUsd: number | null; volume24hUsd: number | null; liquidityUsd: number | null; pools: number; maxPositionUsd: number | null; maxPositionCapped: boolean };
   history: {
     firstSeen: string | null; // oldest pool's creation time
     ageDays: number | null;
@@ -46,6 +48,7 @@ export type TokenProfile = {
     change: { d1: number | null; d7: number | null; d30: number | null };
     daily: { t: number; close: number; volume: number }[]; // oldest first, for the chart
     biggestDay: { date: string; changePct: number } | null; // the largest one-day fall
+    ran: { firstPrice: number; date: string; multiple: number } | null; // price now vs its first trade
   };
   holders: { count: number | null; top10Pct: number | null; next10Pct: number | null; next20Pct: number | null; restPct: number | null; change24hPct: number | null; change7dPct: number | null };
   traders: { address: string; profitUsd: number; buys: number; sells: number; isCreator: boolean }[];
@@ -57,6 +60,29 @@ export type TokenProfile = {
 const num = (v: string | number | null | undefined) => (v === null || v === undefined || v === "" ? null : Number(v));
 const iso = (t: number) => new Date(t * 1000).toISOString();
 
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const SIZES = [100, 1000, 5000, 25000];
+
+/**
+ * Suggested max position from live Jupiter sell quotes (no wallet needed): the
+ * largest sale whose extra cost beyond normal pool fees stays within 2%.
+ * Stops quoting once a size costs too much.
+ */
+async function measureMaxPosition(mint: string, priceUsd: number | null, decimals: number | null) {
+  if (!priceUsd || decimals === null || mint === USDC) return null;
+  const quotes: { usd: number; outPerUsd: number }[] = [];
+  for (const usd of SIZES) {
+    const raw = BigInt(Math.floor((usd / priceUsd) * 10 ** decimals));
+    if (raw <= BigInt(0)) break;
+    const o = await order({ inputMint: mint, outputMint: USDC, amount: raw.toString() }).catch(() => null);
+    if (!o?.outAmount) break;
+    quotes.push({ usd, outPerUsd: Number(o.outAmount) / 1e6 / usd });
+    const r = maxFromQuotes(quotes);
+    if (r && !r.capped) break; // found the limit
+  }
+  return maxFromQuotes(quotes);
+}
+
 export async function tokenProfile(mint: string): Promise<TokenProfile> {
   const [risk, data, info, candles, traders, pools] = await Promise.all([
     scanToken(mint),
@@ -67,7 +93,10 @@ export async function tokenProfile(mint: string): Promise<TokenProfile> {
     settle(tokenPools(mint)),
   ]);
   const coinId = data?.coingecko_coin_id ?? null;
-  const listing: CoinListing | null = coinId ? await settle(coinListing(coinId)) : null;
+  const [listing, sizing] = await Promise.all([
+    coinId ? settle(coinListing(coinId)) : Promise.resolve(null as CoinListing | null),
+    settle(measureMaxPosition(mint, num(data?.price_usd), data?.decimals ?? null)),
+  ]);
 
   // Price history from daily candles (newest first from the API).
   const days = (candles ?? []).slice().sort((a, b) => a[0] - b[0]);
@@ -131,6 +160,8 @@ export async function tokenProfile(mint: string): Promise<TokenProfile> {
       volume24hUsd: num(data?.volume_usd?.h24),
       liquidityUsd: num(data?.total_reserve_in_usd) ?? risk.facts.liquidityUsd,
       pools: pools?.length ?? 0,
+      maxPositionUsd: sizing?.maxUsd ?? null,
+      maxPositionCapped: !!sizing?.capped,
     },
     history: {
       firstSeen,
@@ -142,6 +173,7 @@ export async function tokenProfile(mint: string): Promise<TokenProfile> {
       change: { d1: risk.facts.priceChange?.h24 ?? pct(closeAgo(1), priceNow), d7: listing?.change7d ?? pct(closeAgo(7), priceNow), d30: listing?.change30d ?? pct(closeAgo(30), priceNow) },
       daily: daily.slice(-180),
       biggestDay,
+      ran: alreadyRan(days, firstSeen, priceNow),
     },
     holders: {
       count: risk.facts.holders ?? info?.holders?.count ?? null,

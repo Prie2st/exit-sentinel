@@ -226,6 +226,7 @@ export async function poolTrades(pool: string, mint: string, minUsd = 0): Promis
 
 export type TokenData = {
   name: string;
+  decimals: number | null;
   symbol: string;
   image_url: string | null;
   coingecko_coin_id: string | null;
