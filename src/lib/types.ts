@@ -31,6 +31,7 @@ export type TokenRisk = {
     holdersChange24hPct: number | null;
     holdersChange7dPct: number | null;
     top10Pct: number | null;
+    creatorSales24h?: number | null;
     creator: string | null;
     creatorHoldingPct: number | null;
     creatorHoldingSource?: "solana" | "coingecko" | null; // where the creator's share was read

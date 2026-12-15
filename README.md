@@ -7,6 +7,16 @@ Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-ta
 - **Live app:** https://getoutpost.vercel.app
 - **Demo video:** _add link_
 
+### Try the intelligence tools
+
+- [Replay](https://getoutpost.vercel.app/replay) plays archived FIONA and BONK daily closes and volume from CoinGecko via `/api/profile`. The simulation observes a trailing drop and models an exit at the next close less a chosen cost. It cannot establish historical execution quality.
+- **Exit intelligence** in a wallet scan compares live, independent Jupiter quotes with CoinGecko market values. Check different sizes to see the largest tested share within your limit. Totals exclude skipped positions and missing prices.
+- [Performance](https://getoutpost.vercel.app/performance) measures newly delivered alerts. The existing cron job samples CoinGecko at 1h, 6h and 24h with a 30-minute grace period. Scores use the first delivery per mint, trigger group and UTC hour. Redis stores up to 500 recent public records including the mint and decision, without user addresses, position sizes or chat IDs. A 10% decline at the 24h check counts as a hit. Missing observations stay unscored.
+- [Radar](https://getoutpost.vercel.app/radar) pairs the hourly scout with a five-minute feed of new pools. Reserve, holder and recovery signals require repeat observations in Redis. Pool samples come from page visits.
+- **Wallet forensics** on a token profile compares the creator and up to five top holders. It checks recent direct SOL transfers and sales within five minutes in the main pool. A shared sender could be an exchange. These links cannot prove common ownership.
+- **Share a token check** as a PNG, print to PDF or copy the live link. The QR code opens the latest token profile, which can change after export.
+- [Policies](https://getoutpost.vercel.app/alerts) let a chat set price, liquidity, creator sales and position exit-cost thresholds. Send `/policy` or “Alert me if price drops 15% or exit costs over 4%” in Telegram. Review the proposed values before confirming. Cost checks rotate through one holding per wallet per run as time permits. The existing setup endpoint refreshes the bot command menu.
+
 ### Screenshots
 
 **Wallet scan:** every token you hold, each flag with its evidence.

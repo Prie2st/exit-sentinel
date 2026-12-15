@@ -79,7 +79,7 @@ export async function listJson<T>(key: string, n: number): Promise<T[]> {
   return (rows ?? []).map((r) => JSON.parse(r) as T);
 }
 
-export type Prefs = { drop: number; digest: boolean; digestHourUtc: number };
+export type Prefs = { cost?: number; liquidity?: number; creator?: number; drop: number; digest: boolean; digestHourUtc: number };
 export const DEFAULT_PREFS: Prefs = { drop: 20, digest: true, digestHourUtc: 7 };
 export const getPrefs = async (chat: string): Promise<Prefs> => ({ ...DEFAULT_PREFS, ...((await getJson<Partial<Prefs>>(`pref:${chat}`)) ?? {}) });
 export const setPrefs = async (chat: string, p: Partial<Prefs>) => setJson(`pref:${chat}`, { ...(await getPrefs(chat)), ...p });
@@ -105,8 +105,23 @@ export type SeenToken = {
   signals: string[];
   liquidityUsd: number | null;
   holders: number | null;
+  costAlert?: boolean;
+  lastQuote?: number;
   priceRef?: number | null; // highest price since watching began or since the last drop alert
   valueUsd?: number; // position value at the last check (for the digest)
 };
 export type RunLog = { at: string; source: string; ms: number; wallets: number; tokens?: number; alerts: number; incoming: number; drops: number; errors: number; lastError?: string };
 export type EventLog = { at: string; kind: "risk" | "drop" | "incoming" | "digest" | "scout"; token: string | null; detail: string };
+
+// Keep public outcome data separate from per-chat watcher state. Each call
+// has its own key so overlapping schedulers cannot overwrite unrelated calls.
+export async function recordCall(c:import("./outcomes").Call){
+ const key=`call:${c.kind}:${c.mint}:${Math.floor(c.at/3600000)}`
+ if(await cmd("SET",key,JSON.stringify(c),"EX",30*86400,"NX"))await pushCapped("call-index",key,500)
+}
+export async function readCalls(){
+ const keys=await listJson<string>("call-index",500)
+ if(!keys.length)return []
+ const rows=await cmd<(string|null)[]>("MGET",...keys)
+ return rows.flatMap((r,i)=>r?[{key:keys[i],call:JSON.parse(r) as import("./outcomes").Call}]:[])
+}

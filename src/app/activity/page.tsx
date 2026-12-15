@@ -63,6 +63,7 @@ export default async function ActivityPage() {
           compact={!error}>
           <a className="action secondary" href="/activity">Refresh log ↻</a>
         </ToolIntro>
+        <Link className="lab-btn" href="/performance">See agent performance →</Link>
         {error ? (
           <div className="unavailable" role="status">
             <div><h2>Activity unavailable</h2><p>{error}</p></div>

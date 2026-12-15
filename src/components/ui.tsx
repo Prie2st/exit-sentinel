@@ -10,7 +10,7 @@ import type { Severity } from "@/lib/types";
 
 const navigation = [
   ["scan", "Scan wallet"], ["token", "Check token"], ["cleanup", "Cleanup"],
-  ["alerts", "Alerts"], ["activity", "Activity"],
+  ["alerts", "Alerts"], ["activity", "Activity"], ["radar","Radar"], ["replay","Replay"], ["performance","Performance"],
 ] as const;
 
 export function SiteHeader({ active, onConnected }: {
@@ -68,6 +68,9 @@ export function SiteFooter() {
             <Link href="/#how">What we check</Link>
             <Link href="/alerts">Set up alerts</Link>
             <Link href="/activity">Activity log</Link>
+            <Link href="/radar">Market radar</Link>
+            <Link href="/replay">Outpost Replay</Link>
+            <Link href="/performance">Agent performance</Link>
           </nav>
           <a href="#top" className="to-top" aria-label="Back to top">
             <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" aria-hidden>

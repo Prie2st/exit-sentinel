@@ -3,6 +3,7 @@ import "@fontsource-variable/roboto";
 import "@fontsource-variable/azeret-mono";
 import "./globals.css";
 import "./tools.css";
+import "./lab.css";
 
 export const metadata: Metadata = {
   applicationName: "Outpost",

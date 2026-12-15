@@ -1,0 +1,299 @@
+.lab {
+  padding-block: clamp(42px, 6vw, 96px);
+  letter-spacing: -0.018em;
+}
+.lab-heading h1 {
+  font-size: clamp(45px, 6.5vw, 92px);
+  line-height: 1.02;
+  font-weight: 540;
+  letter-spacing: -0.063em;
+}
+.lab-heading h1 span {
+  color: #ff621b;
+}
+.lab-heading p {
+  max-width: 620px;
+  font-size: clamp(17px, 2vw, 21px);
+  line-height: 1.5;
+  margin: 20px 0 32px;
+  color: #62605a;
+}
+.lab-row,
+.segments {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.segments {
+  justify-content: flex-start;
+  margin: 20px 0;
+  gap: 7px;
+}
+.segments :is(button, a),
+.lab-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: #25231f;
+  border: 1px solid #deddd8;
+  background: white;
+  min-height: 40px;
+  padding: 9px 17px;
+  border-radius: 32px;
+  font: 500 14px/1.2 var(--font-sans);
+  transition:
+    background 0.2s,
+    color 0.2s,
+    transform 0.2s;
+}
+.segments :is(button, a)::first-letter {
+  text-transform: uppercase;
+}
+.lab > .segments a,
+.lab-grid + button,
+.panel > .segments button {
+  text-transform: capitalize;
+}
+.segments :is([aria-current="page"], [aria-pressed="true"]),
+.lab-btn {
+  background: #181715;
+  color: white;
+  border-color: #181715;
+}
+.segments :is(button, a):hover,
+.lab-btn:hover,
+.scope .lab-btn {
+  background: #ff702e;
+  color: #151411;
+  border-color: #ff702e;
+  transform: translateY(-2px);
+}
+.scope .lab-btn:hover {
+  background: white;
+  border-color: white;
+}
+.segments button:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+.panel,
+.scope {
+  border: 1px solid #e2e1db;
+  padding: clamp(18px, 3.5vw, 42px);
+  border-radius: 23px;
+  margin-block: 24px;
+  letter-spacing: -0.015em;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  background: white;
+  color: #171613;
+}
+.scope {
+  color: white;
+  background: #10100f;
+  border: 0;
+}
+.scope h2,
+.panel h2,
+.report .panel h2 {
+  font-size: clamp(25px, 3vw, 36px);
+  line-height: 1.13;
+  font-weight: 540;
+  letter-spacing: -0.048em;
+  margin: 0;
+}
+.scope h2 {
+  margin-top: 6px;
+}
+.scope .lab-row {
+  margin-bottom: 16px;
+}
+.scope .segments {
+  margin: 0;
+}
+.scope .segments [aria-pressed="true"] {
+  background: #ff702e;
+  color: #141311;
+}
+.panel p,
+.scope p {
+  font-size: 15px;
+  line-height: 1.6;
+  margin: 12px 0;
+  color: #66645e;
+  max-width: 850px;
+}
+.scope p,
+.scope small {
+  color: #cfcdc6;
+}
+.lab-stats,
+.lab-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr));
+  gap: 22px;
+  margin: 24px 0;
+}
+.lab-stats > div {
+  border-top: 1px solid #deddd860;
+  padding-top: 18px;
+  min-width: 0;
+}
+.lab-stats strong {
+  display: block;
+  font-size: clamp(25px, 3vw, 40px);
+  font-weight: 530;
+  letter-spacing: -0.05em;
+  line-height: 1.2;
+}
+.lab small,
+.panel small,
+.segments small,
+.panel label {
+  display: block;
+  font: 400 12px/1.55 var(--font-mono);
+  letter-spacing: -0.025em;
+  color: #706d65;
+}
+.lab .scope small {
+  color: #cecabe;
+}
+.lab small,
+.panel small {
+  margin: 4px 0;
+}
+.lab-grid input {
+  width: 100%;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #ddd;
+  background: #faf9f6;
+  color: #151412;
+  font-size: 17px;
+  margin-top: 7px;
+}
+.panel input[type="range"],
+.scope input[type="range"] {
+  accent-color: #ff681b;
+  cursor: pointer;
+  min-width: 70px;
+  flex: 1;
+  width: 100%;
+  height: 34px;
+}
+.scroll-data {
+  overflow: auto;
+  max-width: 100%;
+  margin-block: 20px;
+}
+.scroll-data table {
+  width: 100%;
+  text-align: left;
+  font-size: 14px;
+  white-space: nowrap;
+  border-collapse: collapse;
+}
+.scroll-data :is(td, th) {
+  border-bottom: 1px solid #e9e7e2;
+  padding: 15px 19px 15px 0;
+}
+.scroll-data th {
+  font: 400 12px var(--font-mono);
+  color: #64605b;
+}
+.panel a:not(.lab-btn) {
+  color: #af420b;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.empty-lab {
+  padding: 24px;
+  background: #faf9f6;
+  border-radius: 14px;
+  margin-top: 20px;
+}
+.signal-line {
+  padding: 18px 0;
+  border-top: 1px solid #eceae3;
+  font-size: 15px;
+}
+.signal-line > div {
+  min-width: 135px;
+  flex: 1;
+}
+.map svg {
+  max-height: 410px;
+  margin: auto;
+}
+.map circle {
+  transition: fill 0.2s;
+}
+.map g:hover circle {
+  fill: #ffae78;
+}
+.pressure {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+}
+.pressure a {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 70px;
+  font: 400 12px var(--font-mono);
+  height: 145px;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.pressure span {
+  mask-image: radial-gradient(circle, black 50%, transparent 54%);
+  mask-size: 8px 8px;
+  transition: opacity 0.2s;
+}
+.pressure a:hover span {
+  opacity: 0.65;
+}
+.print-report {
+  display: none;
+}
+@media (max-width: 620px) {
+  .lab-stats {
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+  }
+  .segments :is(button, a) {
+    padding: 9px 13px;
+    font-size: 13px;
+  }
+  .lab-row {
+    gap: 10px;
+  }
+  .scope .lab-btn {
+    padding: 8px 10px;
+  }
+  .panel,
+  .scope {
+    border-radius: 16px;
+  }
+  .lab .scope small {
+    font-size: 10px;
+  }
+}
+@media print {
+  body:has(> .print-report) > :not(.print-report) {
+    display: none !important;
+  }
+  body > .print-report {
+    display: block;
+    max-width: 100%;
+    max-height: 95vh;
+    margin: auto;
+    object-fit: contain;
+  }
+}

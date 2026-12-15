@@ -8,6 +8,7 @@
 //   /help             what the bot does
 // Buttons send callback data: w:<wallet> watch, u:<wallet> unwatch, r:<wallet> report.
 import { APP_URL } from "@/lib/app-url";
+import { parsePolicy, describe, presets, requestedPolicy, policyCode } from "@/lib/policy";
 import { scanCleanup } from "@/lib/cleanup";
 import { tokenInfo } from "@/lib/coingecko";
 import { scanWallet } from "@/lib/risk";
@@ -246,6 +247,13 @@ async function listMessage(chat: string) {
 async function onCallback(q: NonNullable<Update["callback_query"]>) {
   const chat = q.message?.chat?.id ? String(q.message.chat.id) : null;
   const [kind, wallet] = (q.data ?? "").split(":");
+  if (chat && q.data?.startsWith("policy:")) {
+    await tg("answerCallbackQuery", { callback_query_id: q.id }).catch(() => {});
+    const policy = parsePolicy(q.data.slice(7));
+    if (!policy) return send(chat, "Invalid policy. Try /policy.");
+    await setPrefs(chat, policy);
+    return send(chat, "Protection saved. " + describe(policy));
+  }
   // Menu and settings buttons carry a word, not an address.
   if (kind === "m" || kind === "s") {
     await tg("answerCallbackQuery", { callback_query_id: q.id }).catch(() => {});
@@ -269,6 +277,22 @@ async function onCallback(q: NonNullable<Update["callback_query"]>) {
 
 async function onMessage(chat: string, text: string) {
   const command = text.split(/\s+/)[0].split("@")[0].toLowerCase();
+  if (/^alert me /i.test(text)) {
+    const prefs = await getPrefs(chat);
+    const draft = requestedPolicy(text, {...presets.balanced, ...prefs});
+    if (!draft) return send(chat, "Try ‘Alert me if price drops 15% or exit costs over 4%’ or /policy for all settings.");
+    return send(chat, "Apply to all watched assets? " + describe(draft), [[{text:"Confirm policy", callback_data:"policy:"+policyCode(draft)}]]);
+  }
+  if (command === "/policy" || /^\/start\s+policy_/.test(text)) {
+    const args = text.replace(/^\/\S+\s*/, "").replace(/^policy_/, "").replaceAll("_", " ");
+    const policy = parsePolicy(args);
+    if (!policy) {
+      const current = await getPrefs(chat);
+      return send(chat, `Price drop ${current.drop}%, liquidity loss ${current.liquidity ?? 30}%, creator sales ${current.creator ? "$"+current.creator : "standard rules"}, exit cost ${current.cost ? current.cost+"%" : "off"}. Send /policy conservative, /policy balanced or /policy aggressive. For custom thresholds use /policy 20 30 1000 5 (price %, liquidity %, creator USD, exit cost %).`,
+        [Object.entries(presets).map(([text, p]) => ({text, callback_data: "policy:"+policyCode(p)}))]);
+    }
+    return send(chat, "Apply to all watched assets? " + describe(policy), [[{text:"Confirm policy", callback_data:"policy:"+policyCode(policy)}]]);
+  }
   if (command === "/start") {
     const code = text.split(/\s+/)[1];
     if (code?.startsWith("t_") && BASE58.test(code.slice(2))) {

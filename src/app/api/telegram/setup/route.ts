@@ -17,6 +17,7 @@ export async function GET(request: Request) {
       { command: "list", description: "🔔 Wallets I'm watching" },
       { command: "status", description: "🔄 Re-check my wallets now" },
       { command: "settings", description: "⚙️ Alert settings" },
+      { command: "policy", description: "Change protection thresholds" },
       { command: "help", description: "❓ How it works" },
       { command: "stop", description: "🛑 Stop all alerts" },
     ],

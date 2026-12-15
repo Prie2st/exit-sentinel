@@ -33,7 +33,7 @@ export type ScoutBrief = {
 type Candidate = { mint: string; symbol: string; name: string; pool: PoolRow };
 
 /** Pools opened in the last 24h with real liquidity, busiest first, one per token. */
-async function newPools(minLiquidityUsd: number): Promise<Candidate[]> {
+export async function newPools(minLiquidityUsd: number): Promise<Candidate[]> {
   type Included = { id: string; type: string; attributes: { address: string; name: string; symbol: string } };
   const r = await cg<{ data: (RawPool & { relationships?: { base_token?: { data?: { id?: string } } } })[]; included?: Included[] }>("/onchain/pools/megafilter", {
     networks: "solana",

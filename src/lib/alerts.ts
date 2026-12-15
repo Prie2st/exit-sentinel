@@ -13,6 +13,9 @@
 // Tokens a chat watches without holding them get the same risk and price-drop alerts.
 
 import "server-only";
+import { recordCall, type Prefs } from "./store";
+import { priceCheck } from "./price-check";
+import { measure } from "./measure";
 import { APP_URL } from "@/lib/app-url";
 import { explainMove, explanationLines } from "./explain";
 import { findIncoming, incomingMessage, type SnapshotWithTime } from "./incoming";
@@ -31,12 +34,38 @@ export const verdictLine = (v: Verdict) => `🧭 <b>Outpost: ${ACTION_LABEL[v.ac
 const usd = (n: number) => (Math.abs(n) >= 1000 ? `$${Math.round(n).toLocaleString("en-US")}` : `$${n.toFixed(2)}`);
 const short = (a: string) => a.slice(0, 4) + "…" + a.slice(-4);
 
+async function bounded<T>(job: Promise<T>, ms: number) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([job, new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Timed out")), ms);
+    })]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 type Finding = { token: TokenRisk; lines: string[]; risk: boolean; drop: boolean };
+
+export function applyCost(token: TokenRisk, findings: Finding[], state: SeenToken, gap: number, limit: number) {
+  if (!Number.isFinite(gap)) return;
+  if (gap >= limit && !state.costAlert) {
+    let finding = findings.find(f => f.token.mint === token.mint);
+    if (!finding) {
+      finding = { token, lines: [], risk: true, drop: false };
+      findings.push(finding);
+    }
+    finding.risk = true;
+    finding.lines.push(`• Estimated cost to exit this holding is ${gap.toFixed(2)}% versus market (policy threshold ${limit}%).`);
+  }
+  state.costAlert = gap >= limit;
+}
 
 export function diff(
   tokens: TokenRisk[],
   seen: Record<string, SeenToken> | null,
   dropPct: number = DEFAULT_PREFS.drop,
+  policy: Pick<Prefs, 'liquidity' | 'creator'> = {},
 ): { findings: Finding[]; next: Record<string, SeenToken> } {
   const next: Record<string, SeenToken> = {};
   const findings: Finding[] = [];
@@ -49,11 +78,20 @@ export function diff(
     if (price && priceRef && price > priceRef) priceRef = price;
     next[t.mint] = { signals: serious.map((s) => s.id), liquidityUsd: t.facts.liquidityUsd, holders: t.facts.holders, priceRef, valueUsd: t.valueUsd };
     // First time we see a wallet: record a baseline, and report only what's already critical.
+    if (prev) {
+      next[t.mint].lastQuote = prev.lastQuote;
+      next[t.mint].costAlert = prev.costAlert;
+    }
+    const sales = t.facts.creatorSales24h;
+    const crossed = policy.creator && sales != null && sales >= policy.creator;
+    if (crossed || (sales == null && prev?.signals.includes("policy-creator"))) next[t.mint].signals.push("policy-creator");
     const fresh = prev ? serious.filter((s) => !prev.signals.includes(s.id)) : serious.filter((s) => s.severity === "critical");
     const lines = fresh.map((s) => `• <b>${esc(s.title)}</b>: ${esc(s.detail)}`);
+    if (crossed && !prev?.signals.includes("policy-creator"))
+      lines.push(`• Creator sales reached ${usd(sales!)} in 24h (policy threshold ${usd(policy.creator!)}).`);
     if (prev?.liquidityUsd && t.facts.liquidityUsd !== null) {
       const drop = (prev.liquidityUsd - t.facts.liquidityUsd) / prev.liquidityUsd;
-      if (drop >= 0.3) lines.push(`• <b>Liquidity was pulled</b>: down ${(drop * 100).toFixed(0)}% since the last check, from ${usd(prev.liquidityUsd)} to ${usd(t.facts.liquidityUsd)}.`);
+      if (drop >= (policy.liquidity ?? 30) / 100) lines.push(`• <b>Liquidity was pulled</b>: down ${(drop * 100).toFixed(0)}% since the last check, from ${usd(prev.liquidityUsd)} to ${usd(t.facts.liquidityUsd)}.`);
     }
     if (prev?.holders && t.facts.holders !== null) {
       const drop = (prev.holders - t.facts.holders) / prev.holders;
@@ -172,6 +210,12 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
     stats.errors++;
     lastError = `${where}: ${(err instanceof Error ? err.message : String(err)).replace(/[1-9A-HJ-NP-Za-km-z]{32,44}/g, "…").slice(0, 140)}`;
   };
+  const track = (f: Finding, v: Verdict) => recordCall({
+    at: Date.now(), mint: f.token.mint, symbol: f.token.symbol, price: f.token.priceUsd,
+    action: v.action, by: v.by, samples: {}, kind: f.risk ? "risk" : "drop",
+    signal: f.risk ? f.token.signals[0]?.title ?? "Policy or liquidity change" : "Price drop",
+  }).catch(err => noteError("record", err));
+  const measurement = bounded(measure(), 12000).catch(err => noteError("outcomes", err));
   const scanned = new Map<string, WalletScan>();
   const snaps = new Map<string, Snapshot>();
   const scanOf = async (w: string) => {
@@ -196,11 +240,26 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
       try {
         const scan = await scanOf(wallet);
         const key = `seen:${chat}:${wallet}`;
-        const { findings, next } = diff(scan.tokens, await getJson<Record<string, SeenToken>>(key), prefs.drop);
+        const previous = await getJson<Record<string, SeenToken>>(key);
+        const { findings, next } = diff(scan.tokens, previous, prefs.drop, prefs);
+        // Limit extra Jupiter traffic. Choose the least recently sampled holding.
+        if (prefs.cost && Date.now() - t0 < budgetMs - 8000) {
+          const target = scan.tokens.filter(t => t.balance > 0).sort((a,b) => (next[a.mint].lastQuote ?? 0) - (next[b.mint].lastQuote ?? 0))[0];
+          if (target) {
+            next[target.mint].lastQuote = Date.now();
+            try {
+              const q = await bounded(priceCheck({ input: target.mint, output: "USDC", amount: target.balance }), 6500);
+              if (q.gapPct !== null) applyCost(target, findings, next[target.mint], q.gapPct, prefs.cost);
+            } catch (err) {
+              noteError("exit quote", err);
+            }
+          }
+        }
         for (const f of findings) {
           const ex = await explainMove(f.token).catch(() => null);
           const v = await agentVerdict(f.token, ex);
           await send(chat, alertMessage(wallet, f, ex ? explanationLines(ex) : [], v));
+          await track(f, v);
           if (f.drop) stats.drops++;
           if (f.risk) stats.alerts++;
           await logEvent({ kind: f.risk ? "risk" : "drop", token: f.token.symbol, detail: f.risk ? (f.token.signals[0]?.title ?? "Liquidity or holders fell") : "Price fell past the alert level" });
@@ -250,11 +309,12 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
         for (const t of tokens) if (t.priceUsd === null && prices[t.mint]) t.priceUsd = prices[t.mint];
         const key = `tseen:${chat}`;
         const prevSeen = await getJson<Record<string, SeenToken>>(key);
-        const { findings, next } = diff(tokens, prevSeen ?? {}, prefs.drop);
+        const { findings, next } = diff(tokens, prevSeen ?? {}, prefs.drop, prefs);
         for (const f of findings) {
           const ex = await explainMove(f.token).catch(() => null);
           const v = await agentVerdict(f.token, ex);
           await send(chat, tokenAlertMessage(f, ex ? explanationLines(ex) : [], v));
+          await track(f, v);
           if (f.drop) stats.drops++;
           if (f.risk) stats.alerts++;
           await logEvent({ kind: f.risk ? "risk" : "drop", token: f.token.symbol, detail: `${f.risk ? (f.token.signals[0]?.title ?? "Liquidity or holders fell") : "Price fell past the alert level"} (watched token)` });
@@ -292,6 +352,7 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
   } catch (err) {
     noteError("scout", err);
   }
+  await measurement;
   const run: RunLog = { at: new Date().toISOString(), source, ms: Date.now() - t0, ...stats, ...(lastError ? { lastError } : {}) };
   await pushCapped("runs", run, 300).catch(() => {});
   return { chats: chats.length, ...run };

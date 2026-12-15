@@ -10,6 +10,8 @@ import { LevelBadge, LEVEL, shortAddr, signedPct, SiteFooter, SiteHeader, Spinne
 import type { TokenProfile } from "@/lib/token-profile";
 import { SEVERITY_RANK } from "@/lib/types";
 import { multipleText } from "@/lib/sizing";
+import { Share } from "@/components/share";
+import { Forensics } from "@/components/forensics";
 import { MemoView, type MemoData } from "@/components/memo-view";
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -159,7 +161,8 @@ const VERDICT_UI = {
 } as const;
 
 /** The agent's call on this token, loaded after the report so the page never waits for it. */
-function AgentVerdict({ mint }: { mint: string }) {
+function AgentVerdict({ p }: { p: TokenProfile }) {
+  const mint = p.mint;
   const [v, setV] = useState<Verdict | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
@@ -172,7 +175,7 @@ function AgentVerdict({ mint }: { mint: string }) {
       live = false;
     };
   }, [mint]);
-  if (failed) return null;
+  if (failed) return <Share p={p} decision="Verdict unavailable" />;
   return (
     <div className="report-panel mt-6" aria-live="polite">
       <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-ink-subtle">Outpost&apos;s call</p>
@@ -186,6 +189,7 @@ function AgentVerdict({ mint }: { mint: string }) {
           <p className="mt-2 text-[12px] text-ink-subtle">
             {v.by === "ai" ? "Weighed by Outpost's agent (Gemini) from the facts below." : "Decided by Outpost's rules from the facts below."} Not financial advice.
           </p>
+          <Share p={p} decision={VERDICT_UI[v.action].label} />
         </>
       ) : (
         <p className="mt-2 flex items-center gap-2 text-[14px] text-ink-subtle">
@@ -265,7 +269,8 @@ function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
       </div>
       {bot && <p className="mt-2 text-[12px] text-ink-subtle">You don&apos;t need to hold it: you&apos;ll get a message if the creator sells, liquidity is pulled, holders leave or it drops.</p>}
 
-      <AgentVerdict mint={p.mint} />
+      <AgentVerdict key={p.mint} p={p} />
+      <Forensics key={"map-"+p.mint} mint={p.mint} />
       <MemoPanel mint={p.mint} />
 
       {/* Before you buy */}

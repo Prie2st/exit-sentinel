@@ -1,5 +1,6 @@
 "use client";
 
+import { PolicyEditor } from "@/components/policy";
 import { ToolIntro, AddressField, ToolGuide } from "@/components/tools";
 import Link from "next/link";
 import { Suspense, useEffect, useState } from "react";
@@ -94,6 +95,7 @@ function Alerts() {
           ["Add another wallet", "Send another Solana address in the same chat. You can watch up to five wallets. Use /list to see them."],
           ["Stop watching", "Send /status to review your settings or /stop to stop watching."],
         ]} />
+        <PolicyEditor />
       </main>
       <SiteFooter />
     </>

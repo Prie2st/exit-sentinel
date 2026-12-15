@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { Metric } from "@/components/tools";
+import { ExitIntelligence } from "@/components/exit-intelligence";
 import { RiskChecks } from "@/components/risk-checks";
 import { SignalArt } from "@/components/signal-art";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -192,6 +193,7 @@ function Results({ scan, connected }: { scan: WalletScan; connected: Connected |
           </div>
         </div>
       </div>
+      <ExitIntelligence key={scan.scannedAt} scan={scan} />
       <div className="risk-filters" role="group" aria-label="Filter by risk">
         <button aria-pressed={filter === "all"} onClick={() => setFilter("all")}>All tokens <span>{scan.tokens.length}</span></button>
         {levels.map(level => (

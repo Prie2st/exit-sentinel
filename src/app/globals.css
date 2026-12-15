@@ -149,7 +149,7 @@ html { scroll-behavior: smooth; }
 .brand { flex-shrink: 0; }
 .brand svg { width: 144px; height: auto; }
 .masthead .brand { color: #171613; }
-.masthead nav { margin:0 auto 0 5%; gap:clamp(20px,2.4vw,42px); color:#666560; }
+.masthead nav { margin:0 auto 0 5%; gap:clamp(16px,1.5vw,27px); color:#666560; }
 .masthead nav a:hover, .masthead [aria-current] { color:#111; }
 .masthead [aria-current]::before {
   content:""; display:inline-block; width:6px; height:6px; margin:0 7px 2px 0; border-radius:50%; background:#ff641a;
@@ -205,10 +205,10 @@ html { scroll-behavior: smooth; }
 .hero.compact { min-height:0; padding:42px 16px 8px; }
 .compact h1 { font-size:64px; }
 .compact .intro { margin:16px auto 22px; font-size:17px; }
-@media(max-width:1050px) {
+@media(max-width:1250px) {
   .masthead { padding:0 3%; height:72px; }
   .masthead nav { display:none; }
-  .masthead nav.expanded { display:grid; position:absolute; top:100%; inset-inline:3%; background:white; padding:24px; margin:0; box-shadow:var(--shadow-md); border-radius:18px; }
+  .masthead nav.expanded { max-height:75dvh; overflow:auto; display:grid; position:absolute; top:100%; inset-inline:3%; background:white; padding:24px; margin:0; box-shadow:var(--shadow-md); border-radius:18px; }
   .menu { display:block; margin-left:18px; }
   .brand { margin-right:auto; }
   .hero { min-height:max(700px,calc(100svh - 72px)); }

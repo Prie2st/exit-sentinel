@@ -88,13 +88,15 @@ export async function scanToken(mint: string, row?: Pick<BalanceRow, "balance" |
   const cgCreatorPct = info?.developer_holding_percentage ? Number(info.developer_holding_percentage) : null;
   const chainCreatorPct = creator ? await settle(walletShareOfMint(creator, mint)) : null;
   const creatorPct = chainCreatorPct ?? cgCreatorPct;
+  let creatorSales24h: number | null = null;
   if (creator) {
     const trades = await settle(walletTradesInToken(creator, mint, 72));
-    if (trades && trades.length) {
+    if (trades) {
       const sells = trades.filter((t) => t.from_token_address === mint);
       const sold = sells.reduce((s, t) => s + Number(t.volume_in_usd), 0);
       const last24 = sells.filter((t) => Date.now() - Date.parse(t.block_timestamp) < 86400_000);
       const sold24 = last24.reduce((s, t) => s + Number(t.volume_in_usd), 0);
+      creatorSales24h = sold24;
       if (sold >= 500) {
         add({
           id: "creator-selling",
@@ -238,6 +240,7 @@ export async function scanToken(mint: string, row?: Pick<BalanceRow, "balance" |
       holdersChange24hPct: ch24,
       holdersChange7dPct: ch7d,
       top10Pct: top10,
+      creatorSales24h,
       creator,
       creatorHoldingPct: creatorPct,
       creatorHoldingSource: chainCreatorPct !== null ? "solana" : cgCreatorPct !== null ? "coingecko" : null,
