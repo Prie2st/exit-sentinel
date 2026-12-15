@@ -90,6 +90,7 @@ export async function walletBalances(wallet: string): Promise<BalanceRow[]> {
 export type TokenInfo = {
   address: string;
   symbol: string;
+  decimals?: number;
   name: string;
   image_url: string | null;
   developer_address: string | null;
