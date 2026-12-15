@@ -4,7 +4,7 @@
 // Every claim links to its transaction; nothing is inferred beyond the data.
 
 import "server-only";
-import { poolTrades, type PoolTrade } from "./coingecko";
+import { marketMood, poolTrades, type MarketMood, type PoolTrade } from "./coingecko";
 import type { TokenRisk } from "./types";
 
 const usd = (n: number) => (n >= 1000 ? `$${Math.round(n).toLocaleString("en-US")}` : `$${n.toFixed(0)}`);
@@ -17,16 +17,26 @@ export type Explanation = {
   sellers: number;
   buyers: number;
   top: { wallet: string; who: string | null; soldUsd: number; txs: string[] }[];
+  token24h: number | null; // the token's own 24h change on its main pool
+  market: MarketMood | null; // SOL and the whole crypto market over the same 24h
 };
+
+/** Is the token moving with the market, or on its own? Null when we can't tell. */
+export function marketVerdict(token24h: number | null, market: MarketMood | null): "with-market" | "own" | null {
+  if (token24h === null || !market) return null;
+  const ref = market.solChange24h ?? market.marketChange24h;
+  if (ref === null) return null;
+  return Math.abs(token24h - ref) <= 5 ? "with-market" : "own";
+}
 
 /** Who sold over the last `hours` on the token's main pool. Null when there is no pool or no data. */
 export async function explainMove(t: TokenRisk, hours = 2): Promise<Explanation | null> {
   const pool = t.facts.mainPool?.address;
   if (!pool) return null;
-  const trades: PoolTrade[] = await poolTrades(pool, t.mint, 20);
+  const [trades, market] = await Promise.all([poolTrades(pool, t.mint, 20), marketMood().catch(() => null)]) as [PoolTrade[], MarketMood | null];
   const since = Date.now() - hours * 3600_000;
   const recent = trades.filter((x) => Date.parse(x.at) >= since);
-  if (!recent.length) return null;
+  if (!recent.length) return null; // note: market context alone isn't worth a message
 
   const bySeller = new Map<string, { soldUsd: number; txs: string[] }>();
   const buyers = new Set<string>();
@@ -49,7 +59,7 @@ export async function explainMove(t: TokenRisk, hours = 2): Promise<Explanation 
     .sort((a, b) => b[1].soldUsd - a[1].soldUsd)
     .slice(0, 3)
     .map(([wallet, s]) => ({ wallet, who: wallet === t.facts.creator ? "the creator" : holders.get(wallet) ?? null, soldUsd: s.soldUsd, txs: s.txs.slice(0, 2) }));
-  return { windowHours: hours, soldUsd, boughtUsd, sellers: bySeller.size, buyers: buyers.size, top };
+  return { windowHours: hours, soldUsd, boughtUsd, sellers: bySeller.size, buyers: buyers.size, top, token24h: t.facts.priceChange?.h24 ?? null, market };
 }
 
 /** Telegram HTML lines for an explanation. */
@@ -65,7 +75,19 @@ export function explanationLines(e: Explanation): string[] {
     const links = s.txs.map((tx, i) => `<a href="https://solscan.io/tx/${tx}">tx${s.txs.length > 1 ? i + 1 : ""}</a>`).join(" ");
     lines.push(`   • ${label} sold ${usd(s.soldUsd)} · ${links}`);
   }
+  const ml = marketLine(e);
+  if (ml) lines.push(ml);
   return lines;
+}
+
+const sp = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${Math.abs(n).toFixed(1)}%`;
+
+/** "🌍 Market: SOL −2.1%, all crypto −1.4% (24h). This token −35%: it's this token, not the market." */
+export function marketLine(e: Pick<Explanation, "token24h" | "market">): string | null {
+  const v = marketVerdict(e.token24h, e.market);
+  if (!v || !e.market || e.token24h === null) return null;
+  const parts = [e.market.solChange24h !== null ? `SOL ${sp(e.market.solChange24h)}` : "", e.market.marketChange24h !== null ? `all crypto ${sp(e.market.marketChange24h)}` : ""].filter(Boolean);
+  return `🌍 <b>Market</b> (24h): ${parts.join(", ")}. This token ${sp(e.token24h)}: ${v === "own" ? "the move is this token's own, not the market's." : "it's moving with the market."}`;
 }
 
 /** One-line plain text version for the web page. */

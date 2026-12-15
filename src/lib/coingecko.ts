@@ -327,3 +327,18 @@ export async function coinListing(id: string): Promise<CoinListing> {
     watchlists: d.watchlist_portfolio_users ?? null,
   };
 }
+
+export type MarketMood = { solChange24h: number | null; marketChange24h: number | null };
+let moodCache: { at: number; v: MarketMood } | null = null;
+
+/** SOL's and the whole crypto market's 24h change, cached for 10 minutes (shared by every alert). */
+export async function marketMood(): Promise<MarketMood> {
+  if (moodCache && Date.now() - moodCache.at < 600_000) return moodCache.v;
+  const [sol, global] = await Promise.all([
+    cg<{ solana?: { usd_24h_change?: number } }>("/simple/price", { ids: "solana", vs_currencies: "usd", include_24hr_change: true }).catch(() => null),
+    cg<{ data?: { market_cap_change_percentage_24h_usd?: number } }>("/global").catch(() => null),
+  ]);
+  const v = { solChange24h: sol?.solana?.usd_24h_change ?? null, marketChange24h: global?.data?.market_cap_change_percentage_24h_usd ?? null };
+  if (v.solChange24h !== null || v.marketChange24h !== null) moodCache = { at: Date.now(), v };
+  return v;
+}
