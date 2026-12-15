@@ -59,3 +59,25 @@ describe("tokenReport", () => {
     assert.match(html, /Always check again/);
   });
 });
+
+describe("menus", () => {
+  it("welcome menu buttons are valid Telegram buttons", async () => {
+    const { welcomeMenu, CHECK_PROMPT, WALLET_PROMPT } = await import("../src/lib/bot-messages");
+    const all = [...welcomeMenu("https://exitsentinel.vercel.app").buttons, ...CHECK_PROMPT.buttons, ...WALLET_PROMPT.buttons].flat();
+    for (const b of all) {
+      assert.ok(b.callback_data || b.url, `button "${b.text}" does nothing`);
+      if (b.callback_data) assert.ok(Buffer.byteLength(b.callback_data) <= 64, b.callback_data);
+    }
+    assert.equal(welcomeMenu("").buttons.flat().some((b) => b.url), false); // no broken links without a site URL
+  });
+
+  it("settings show the current choice and offer the opposite digest switch", async () => {
+    const { settingsMenu } = await import("../src/lib/bot-messages");
+    const on = settingsMenu({ drop: 30, digest: true, digestHourUtc: 7 });
+    assert.ok(on.buttons.flat().some((b) => b.text === "✅ 30%"));
+    assert.ok(on.buttons.flat().some((b) => b.callback_data === "s:off"));
+    assert.match(on.html, /07:00 UTC/);
+    const off = settingsMenu({ drop: 20, digest: false, digestHourUtc: 7 });
+    assert.ok(off.buttons.flat().some((b) => b.callback_data === "s:on"));
+  });
+});

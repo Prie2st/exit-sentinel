@@ -165,6 +165,78 @@ export function tokenReport(
   return { html: lines.join("\n").replace(/\n{3,}/g, "\n\n").slice(0, 4000), buttons };
 }
 
+const FIONA = "B34nXKzCgsJb9ChLuSHPRpXLE3WFSWyeT8Cqkzzmpump";
+const TRADER = "DuEVXPCXvxKb66UMzqgNom4hxxXgU38SSzvrHgTEFvVn";
+
+/** The /start and /menu message: one line of what it does, then buttons for everything. */
+export function welcomeMenu(appUrl: string): { html: string; buttons: Button[][] } {
+  const html = [
+    "🛡 <b>Exit Sentinel</b>",
+    "I watch the Solana tokens you hold and tell you when to get out, with the evidence.",
+    "",
+    "Paste any <b>token</b> to check it before you buy, or any <b>wallet</b> for a risk report on everything in it.",
+    "",
+    "<i>Read-only: I never ask for keys. Data by CoinGecko API.</i>",
+  ].join("\n");
+  const buttons: Button[][] = [
+    [
+      { text: "🔎 Check a token", callback_data: "m:check" },
+      { text: "📋 Scan a wallet", callback_data: "m:wallet" },
+    ],
+    [
+      { text: "👁 My tokens", callback_data: "m:tokens" },
+      { text: "🔔 My wallets", callback_data: "m:list" },
+    ],
+    [
+      { text: "⚙️ Alert settings", callback_data: "m:settings" },
+      { text: "❓ Help", callback_data: "m:help" },
+    ],
+  ];
+  if (appUrl)
+    buttons.push([
+      { text: "🌐 Website", url: appUrl },
+      { text: "📊 Live activity", url: `${appUrl}/activity` },
+    ]);
+  return { html, buttons };
+}
+
+export const CHECK_PROMPT = {
+  html: "🔎 <b>Check a token before you buy</b>\nPaste its address (the contract) here. I'll show its history from CoinGecko (launch, peak and fall, who already took profit) and every warning sign, including traps read straight from Solana.",
+  buttons: [[{ text: "Try an example: FIONA", callback_data: `k:${FIONA}` }]] as Button[][],
+};
+
+export const WALLET_PROMPT = {
+  html: "📋 <b>Scan a wallet</b>\nPaste any Solana wallet address. Every token in it gets a verdict with the evidence, then you can tap 🔔 to have me watch it.",
+  buttons: [[{ text: "Try an example: a meme-coin trader", callback_data: `r:${TRADER}` }]] as Button[][],
+};
+
+/** Alert settings with tap-to-change buttons. */
+export function settingsMenu(p: { drop: number; digest: boolean; digestHourUtc: number }): { html: string; buttons: Button[][] } {
+  const hour = `${String(p.digestHourUtc).padStart(2, "0")}:00 UTC`;
+  const html = [
+    "⚙️ <b>Alert settings</b>",
+    "",
+    `📉 Price-drop alert: when a token falls <b>${p.drop}%</b> from its high`,
+    `☀️ Morning digest: <b>${p.digest ? `on, at ${hour}` : "off"}</b>`,
+    "",
+    "<i>Risk alerts (creator selling, liquidity pulled, holders leaving, new traps) and arrivals are always on.</i>",
+  ].join("\n");
+  const mark = (n: number) => (p.drop === n ? `✅ ${n}%` : `${n}%`);
+  return {
+    html,
+    buttons: [
+      [
+        { text: mark(10), callback_data: "s:d10" },
+        { text: mark(20), callback_data: "s:d20" },
+        { text: mark(30), callback_data: "s:d30" },
+        { text: mark(50), callback_data: "s:d50" },
+      ],
+      [p.digest ? { text: "☀️ Turn digest off", callback_data: "s:off" } : { text: "☀️ Turn digest on", callback_data: "s:on" }],
+      [{ text: "⬅️ Menu", callback_data: "m:menu" }],
+    ],
+  };
+}
+
 export const HELP = [
   "<b>Exit Sentinel</b> warns you before a token in your wallet turns into a loss.",
   "",
@@ -172,6 +244,7 @@ export const HELP = [
   "• <b>Watch any token</b>, even one you don't hold: tap 👁 under its report and I'll alert you if it turns dangerous.",
   "• <b>Paste a token address</b> to check it before you buy: its history (age, peak and fall, who already took profit), and whether the creator is selling, holders are leaving or the liquidity can be pulled.",
   "",
+  "/menu: all options as buttons",
   "/status: check my watched wallets now",
   "/list: wallets I'm watching",
   "/tokens: tokens I'm watching (tap one for its report)",

@@ -15,7 +15,7 @@ import { tokenPrices } from "@/lib/coingecko";
 import { scanToken } from "@/lib/risk";
 import { esc, send, tg, typing } from "@/lib/telegram";
 import { baselineHoldings, diff, summaryMessage } from "@/lib/alerts";
-import { HELP, historyLines, short, tokenReport, walletReport } from "@/lib/bot-messages";
+import { CHECK_PROMPT, HELP, historyLines, settingsMenu, short, tokenReport, walletReport, WALLET_PROMPT, welcomeMenu } from "@/lib/bot-messages";
 import { tokenProfile } from "@/lib/token-profile";
 import { explainMove, explanationLines } from "@/lib/explain";
 
@@ -160,9 +160,51 @@ async function tokenMessage(chat: string, address: string) {
   return send(chat, html, buttons);
 }
 
+/** Buttons from the welcome menu (m:*) and alert settings (s:*). */
+async function onMenu(chat: string, kind: string, what: string) {
+  if (kind === "s") {
+    if (what.startsWith("d") && [10, 20, 30, 50].includes(Number(what.slice(1)))) await setPrefs(chat, { drop: Number(what.slice(1)) });
+    if (what === "on" || what === "off") await setPrefs(chat, { digest: what === "on" });
+    const s = settingsMenu(await getPrefs(chat));
+    return send(chat, s.html, s.buttons);
+  }
+  if (what === "menu") {
+    const m = welcomeMenu(APP_URL);
+    return send(chat, m.html, m.buttons);
+  }
+  if (what === "check") return send(chat, CHECK_PROMPT.html, CHECK_PROMPT.buttons);
+  if (what === "wallet") return send(chat, WALLET_PROMPT.html, WALLET_PROMPT.buttons);
+  if (what === "tokens") return tokensMessage(chat);
+  if (what === "list") return listMessage(chat);
+  if (what === "settings") {
+    const s = settingsMenu(await getPrefs(chat));
+    return send(chat, s.html, s.buttons);
+  }
+  if (what === "help") return send(chat, HELP, [[{ text: "⬅️ Menu", callback_data: "m:menu" }]]);
+}
+
+async function listMessage(chat: string) {
+  const sub = await getSub(chat);
+  if (!sub.wallets.length) return send(chat, "You're not watching any wallet yet. Paste a wallet address, then tap 🔔 Watch.", WALLET_PROMPT.buttons);
+  return send(
+    chat,
+    `🔔 Watching ${sub.wallets.length} wallet${sub.wallets.length > 1 ? "s" : ""}:\n${sub.wallets.map((w) => `• <code>${w}</code>`).join("\n")}`,
+    sub.wallets.map((w) => [
+      { text: `📋 ${short(w)}`, callback_data: `r:${w}` },
+      { text: "🔕 Stop", callback_data: `u:${w}` },
+    ]),
+  );
+}
+
 async function onCallback(q: NonNullable<Update["callback_query"]>) {
   const chat = q.message?.chat?.id ? String(q.message.chat.id) : null;
   const [kind, wallet] = (q.data ?? "").split(":");
+  // Menu and settings buttons carry a word, not an address.
+  if (kind === "m" || kind === "s") {
+    await tg("answerCallbackQuery", { callback_query_id: q.id }).catch(() => {});
+    if (chat) await onMenu(chat, kind, wallet ?? "");
+    return;
+  }
   await tg("answerCallbackQuery", { callback_query_id: q.id, text: kind === "w" || kind === "t" ? "Setting up alerts…" : kind === "r" || kind === "k" ? "Checking…" : undefined }).catch(() => {});
   if (!chat || !BASE58.test(wallet ?? "")) return;
   if (kind === "w") await watch(chat, wallet);
@@ -182,12 +224,20 @@ async function onMessage(chat: string, text: string) {
       return watchToken(chat, code.slice(2));
     }
     const link = code ? await getJson<{ wallet: string }>(`link:${code}`) : null;
-    if (!link) return send(chat, HELP);
+    if (!link) {
+      const m = welcomeMenu(APP_URL);
+      return send(chat, m.html, m.buttons);
+    }
     await del(`link:${code}`);
     return watch(chat, link.wallet);
   }
   if (BASE58.test(text)) return addressMessage(chat, text);
-  if (command === "/help") return send(chat, HELP);
+  if (command === "/help") return send(chat, HELP, [[{ text: "⬅️ Menu", callback_data: "m:menu" }]]);
+  if (command === "/menu") {
+    const m = welcomeMenu(APP_URL);
+    return send(chat, m.html, m.buttons);
+  }
+  if (command === "/settings") return onMenu(chat, "m", "settings");
   if (command === "/tokens") return tokensMessage(chat);
   if (command === "/drop") {
     const n = Number(text.split(/\s+/)[1]);
@@ -219,18 +269,7 @@ async function onMessage(chat: string, text: string) {
     for (const w of sub.wallets) await walletMessage(chat, w);
     return;
   }
-  if (command === "/list") {
-    const sub = await getSub(chat);
-    if (!sub.wallets.length) return send(chat, "You're not watching any wallet. Paste an address to check it, then tap 🔔 Watch.");
-    return send(
-      chat,
-      `Watching ${sub.wallets.length} wallet${sub.wallets.length > 1 ? "s" : ""}:\n${sub.wallets.map((w) => `• <code>${w}</code>`).join("\n")}`,
-      sub.wallets.map((w) => [
-        { text: `📋 ${short(w)}`, callback_data: `r:${w}` },
-        { text: "🔕 Stop", callback_data: `u:${w}` },
-      ]),
-    );
-  }
+  if (command === "/list") return listMessage(chat);
   if (command === "/stop") {
     const sub = await getSub(chat);
     for (const w of sub.wallets) {
@@ -243,7 +282,7 @@ async function onMessage(chat: string, text: string) {
     await srem("subs", chat);
     return send(chat, "Alerts stopped. Paste a wallet address any time to start again.");
   }
-  return send(chat, "Paste a Solana wallet address for a full risk report, or a token address to check it before you buy. /help for more.");
+  return send(chat, "Paste a Solana token or wallet address, or pick from the menu.", [[{ text: "📋 Open the menu", callback_data: "m:menu" }]]);
 }
 
 export async function POST(request: Request) {
