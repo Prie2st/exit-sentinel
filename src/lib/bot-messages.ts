@@ -138,7 +138,7 @@ export function tokenReport(
         (f.holdersChange7dPct !== null ? ` · 7d ${pct(f.holdersChange7dPct)}` : ""),
     );
   if (f.top10Pct !== null) lines.push(`Top 10 wallets own ${f.top10Pct.toFixed(0)}%`);
-  if (f.creator) lines.push(`Creator <code>${short(f.creator)}</code>` + (f.creatorHoldingPct !== null ? ` holds ${f.creatorHoldingPct.toFixed(1)}%` : ""));
+  if (f.creator) lines.push(`Creator <code>${short(f.creator)}</code>` + (f.creatorHoldingPct !== null ? ` holds ${f.creatorHoldingPct.toFixed(1)}%${f.creatorHoldingSource === "solana" ? " (on-chain)" : ""}` : ""));
 
   if (extra?.history.length) lines.push("", ...extra.history);
   lines.push("");

@@ -126,3 +126,20 @@ export async function tokenMeta(mint: string): Promise<TokenMeta> {
   }
   return out;
 }
+
+/**
+ * What share of a token's supply a wallet holds right now, read from Solana.
+ * Used for the creator's share: CoinGecko's figure can lag on new tokens.
+ */
+export async function walletShareOfMint(owner: string, mint: string): Promise<number> {
+  type Acc = { account: { data: { parsed: { info: { tokenAmount: { amount: string } } } } } };
+  const [accs, supply] = await Promise.all([
+    rpc<{ value: Acc[] }>("getTokenAccountsByOwner", [owner, { mint }, { encoding: "jsonParsed", commitment: "confirmed" }]),
+    rpc<{ value: { amount: string } }>("getTokenSupply", [mint, { commitment: "confirmed" }]),
+  ]);
+  const held = accs.value.reduce((s, a) => s + BigInt(a.account.data.parsed.info.tokenAmount.amount), BigInt(0));
+  const total = BigInt(supply.value.amount);
+  if (total === BigInt(0)) return 0;
+  // Basis points of supply, kept in integers until the end.
+  return Number((held * BigInt(1_000_000)) / total) / 10_000;
+}

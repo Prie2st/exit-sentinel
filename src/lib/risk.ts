@@ -23,6 +23,7 @@ import {
   walletTradesInToken,
   type BalanceRow,
 } from "./coingecko";
+import { walletShareOfMint } from "./solana";
 import { frozenMints, frozenSignal, mintTraps } from "./token-traps";
 import { SEVERITY_RANK, type Severity, type Signal, type TokenRisk, type WalletScan } from "./types";
 
@@ -83,7 +84,10 @@ export async function scanToken(mint: string, row?: Pick<BalanceRow, "balance" |
 
   // 2. The creator.
   const creator = info?.developer_address ?? null;
-  const creatorPct = info?.developer_holding_percentage ? Number(info.developer_holding_percentage) : null;
+  // Creator's share: read from Solana when possible (CoinGecko's figure can lag on new tokens).
+  const cgCreatorPct = info?.developer_holding_percentage ? Number(info.developer_holding_percentage) : null;
+  const chainCreatorPct = creator ? await settle(walletShareOfMint(creator, mint)) : null;
+  const creatorPct = chainCreatorPct ?? cgCreatorPct;
   if (creator) {
     const trades = await settle(walletTradesInToken(creator, mint, 72));
     if (trades && trades.length) {
@@ -106,7 +110,7 @@ export async function scanToken(mint: string, row?: Pick<BalanceRow, "balance" |
         id: "creator-holds",
         severity: creatorPct >= 25 ? "high" : "medium",
         title: "The creator still holds a large share",
-        detail: `The creator's wallet holds ${creatorPct.toFixed(1)}% of the supply. If they sell, the price can collapse.`,
+        detail: `The creator's wallet holds ${creatorPct.toFixed(1)}% of the supply${chainCreatorPct !== null ? " (read from Solana just now)" : ""}. If they sell, the price can collapse.`,
         evidence: [{ label: "Creator wallet", href: solscanAcct(creator) }],
       });
     }
@@ -236,6 +240,7 @@ export async function scanToken(mint: string, row?: Pick<BalanceRow, "balance" |
       top10Pct: top10,
       creator,
       creatorHoldingPct: creatorPct,
+      creatorHoldingSource: chainCreatorPct !== null ? "solana" : cgCreatorPct !== null ? "coingecko" : null,
       mainPool: main ? { address: main.address, name: main.name, dex: main.dex } : null,
       program: traps?.program ?? null,
       topHolders: (top ?? []).filter((h) => !h.label || !/lp|pool|raydium|orca|meteora|pump/i.test(h.label)).slice(0, 10).map((h) => ({ address: h.address, pct: h.percentage })),
