@@ -150,6 +150,51 @@ function keyFacts(p: TokenProfile): { tone: "bad" | "warn" | "ok"; text: string 
   return out.slice(0, 9);
 }
 
+type Verdict = { action: "exit" | "watch" | "hold"; reason: string; by: "ai" | "rules" };
+const VERDICT_UI = {
+  exit: { label: "Get out now", dot: "bg-danger" },
+  watch: { label: "Watch closely", dot: "bg-[#d97706]" },
+  hold: { label: "No action needed", dot: "bg-success" },
+} as const;
+
+/** The agent's call on this token, loaded after the report so the page never waits for it. */
+function AgentVerdict({ mint }: { mint: string }) {
+  const [v, setV] = useState<Verdict | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    fetch(`/api/verdict?mint=${mint}`)
+      .then((r) => r.json())
+      .then((j) => live && (j.action ? setV(j) : setFailed(true)))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [mint]);
+  if (failed) return null;
+  return (
+    <div className="report-panel mt-6" aria-live="polite">
+      <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-ink-subtle">Outpost&apos;s call</p>
+      {v ? (
+        <>
+          <p className="mt-2 flex items-center gap-2 text-[20px] font-semibold tracking-[-0.01em] text-ink-strong">
+            <span className={`h-2.5 w-2.5 rounded-full ${VERDICT_UI[v.action].dot}`} aria-hidden />
+            {VERDICT_UI[v.action].label}
+          </p>
+          <p className="mt-1 text-[14px] leading-6 text-ink">{v.reason}</p>
+          <p className="mt-2 text-[12px] text-ink-subtle">
+            {v.by === "ai" ? "Weighed by Outpost's agent (Gemini) from the facts below." : "Decided by Outpost's rules from the facts below."} Not financial advice.
+          </p>
+        </>
+      ) : (
+        <p className="mt-2 flex items-center gap-2 text-[14px] text-ink-subtle">
+          <Spinner /> Weighing the evidence…
+        </p>
+      )}
+    </div>
+  );
+}
+
 function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
   const facts = keyFacts(p);
   const rest = p.risk.signals;
@@ -175,6 +220,8 @@ function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
         )}
       </div>
       {bot && <p className="mt-2 text-[12px] text-ink-subtle">You don&apos;t need to hold it: you&apos;ll get a message if the creator sells, liquidity is pulled, holders leave or it drops.</p>}
+
+      <AgentVerdict mint={p.mint} />
 
       {/* Before you buy */}
       <div className="report-panel mt-6">

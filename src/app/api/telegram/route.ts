@@ -15,7 +15,9 @@ import { del, getJson, getPrefs, getTokenWatch, MAX_TOKENS_WATCHED, sadd, setJso
 import { tokenPrices } from "@/lib/coingecko";
 import { scanToken } from "@/lib/risk";
 import { esc, send, tg, typing } from "@/lib/telegram";
-import { baselineHoldings, diff, summaryMessage } from "@/lib/alerts";
+import { baselineHoldings, diff, summaryMessage, verdictLine } from "@/lib/alerts";
+import { geminiConfigured } from "@/lib/gemini";
+import { agentVerdict, askAboutToken } from "@/lib/verdict";
 import { CHECK_PROMPT, HELP, historyLines, settingsMenu, short, tokenReport, walletReport, WALLET_PROMPT, welcomeMenu } from "@/lib/bot-messages";
 import { tokenProfile } from "@/lib/token-profile";
 import { explainMove, explanationLines } from "@/lib/explain";
@@ -150,14 +152,38 @@ async function tokenMessage(chat: string, address: string) {
   // Explain the recent trading whenever the token is moving or flagged.
   const moving = t.facts.priceChange && (Math.abs(t.facts.priceChange.h1) >= 5 || Math.abs(t.facts.priceChange.h24) >= 15);
   const ex = moving || t.signals.length ? await explainMove(t).catch(() => null) : null;
+  const verdict = await agentVerdict(t, ex);
   const { html, buttons } = tokenReport(t, ex ? explanationLines(ex) : [], {
     history: historyLines(profile),
     priceUsd: profile.market.priceUsd,
     fullUrl: APP_URL ? `${APP_URL}/token?mint=${address}` : null,
   });
+  // The agent's call goes right under the token's name and risk level.
+  const lines = html.split("\n");
+  lines.splice(2, 0, verdictLine(verdict));
   const watching = tw.mints.includes(address);
   buttons.unshift([watching ? { text: "👁 Stop watching this token", callback_data: `x:${address}` } : { text: "👁 Watch this token", callback_data: `t:${address}` }]);
-  return send(chat, html, buttons);
+  if (geminiConfigured()) buttons.splice(1, 0, [{ text: "🤖 Ask Outpost about it", callback_data: `a:${address}` }]);
+  await setJson(`last:${chat}`, address, 24 * 3600).catch(() => {}); // the token free-text questions are about
+  return send(chat, lines.join("\n"), buttons);
+}
+
+const stripTags = (s: string) => s.replace(/<[^>]+>/g, "");
+
+/** "Ask Outpost": answer a free-text question about the last token checked in this chat. */
+async function askMessage(chat: string, question: string) {
+  const mint = await getJson<string>(`last:${chat}`);
+  if (!mint) return send(chat, "🤖 Paste a token address first. Then ask me anything about it, like <i>is it safe to put $200 in?</i> or <i>who is selling?</i>");
+  await typing(chat);
+  const profile = await tokenProfile(mint);
+  const t = profile.risk;
+  const ex = await explainMove(t).catch(() => null);
+  const answer = await askAboutToken(question, t, ex, { history: historyLines(profile).map(stripTags) });
+  if (!answer) return send(chat, "🤖 I can't answer questions right now. Paste a token address for its full report instead.");
+  return send(
+    chat,
+    `🤖 <b>Outpost on ${esc(t.symbol)}</b>\n${esc(answer)}\n\n<i>From live CoinGecko and Solana data. Not financial advice. Ask another question, or paste a different token.</i>`,
+  );
 }
 
 /** Buttons from the welcome menu (m:*) and alert settings (s:*). */
@@ -213,6 +239,10 @@ async function onCallback(q: NonNullable<Update["callback_query"]>) {
   else if (kind === "t") await watchToken(chat, wallet);
   else if (kind === "x") await unwatchToken(chat, wallet);
   else if (kind === "k") await tokenMessage(chat, wallet);
+  else if (kind === "a") {
+    await setJson(`last:${chat}`, wallet, 24 * 3600);
+    await send(chat, "🤖 Ask me anything about this token. For example:\n• <i>Is it safe to put $200 in?</i>\n• <i>Who is selling, and why is it falling?</i>\n• <i>What would make you tell me to get out?</i>");
+  }
 }
 
 async function onMessage(chat: string, text: string) {
@@ -282,6 +312,12 @@ async function onMessage(chat: string, text: string) {
     await srem("subs", chat);
     return send(chat, "Alerts stopped. Paste a wallet address any time to start again.");
   }
+  if (command === "/ask") {
+    const q = text.replace(/^\/ask(@\w+)?\s*/i, "");
+    if (q) return askMessage(chat, q);
+  }
+  // Any other plain text is a question about the last token checked.
+  if (geminiConfigured() && !text.startsWith("/") && text.length >= 4) return askMessage(chat, text);
   return send(chat, "Paste a Solana token or wallet address, or pick from the menu.", [[{ text: "📋 Open the menu", callback_data: "m:menu" }]]);
 }
 

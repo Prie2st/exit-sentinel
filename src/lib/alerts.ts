@@ -22,6 +22,10 @@ import { snapshot, type Snapshot } from "./solana";
 import { DEFAULT_PREFS, getJson, getPrefs, getTokenWatch, pushCapped, setJson, smembers, type EventLog, type RunLog, type SeenToken, type Sub } from "./store";
 import { esc, send } from "./telegram";
 import { SEVERITY_RANK, type TokenRisk, type WalletScan } from "./types";
+import { ACTION_LABEL, agentVerdict, type Verdict } from "./verdict";
+
+/** "🧭 Outpost: 🔴 Get out now · <reason>" */
+export const verdictLine = (v: Verdict) => `🧭 <b>Outpost: ${ACTION_LABEL[v.action]}</b> · ${esc(v.reason)}`;
 
 const usd = (n: number) => (Math.abs(n) >= 1000 ? `$${Math.round(n).toLocaleString("en-US")}` : `$${n.toFixed(2)}`);
 const short = (a: string) => a.slice(0, 4) + "…" + a.slice(-4);
@@ -69,7 +73,7 @@ export function diff(
 
 const fmtPrice = (n: number) => (n >= 1 ? `$${n.toFixed(2)}` : n >= 0.01 ? `$${n.toFixed(4)}` : `$${n.toPrecision(3)}`);
 
-export function alertMessage(wallet: string, f: Finding, explanation: string[] = []) {
+export function alertMessage(wallet: string, f: Finding, explanation: string[] = [], verdict?: Verdict) {
   const t = f.token;
   const exit = APP_URL ? `\n<a href="${APP_URL}/exit?mint=${t.mint}&wallet=${wallet}">Exit to USDC →</a>` : "";
   const evidence = t.signals
@@ -80,6 +84,7 @@ export function alertMessage(wallet: string, f: Finding, explanation: string[] =
     .join(" · ");
   return [
     `⚠️ <b>${esc(t.symbol)}</b> in ${short(wallet)} (you hold ${usd(t.valueUsd)})`,
+    verdict ? verdictLine(verdict) : "",
     ...f.lines,
     ...explanation,
     evidence ? `Evidence: ${evidence}` : "",
@@ -90,7 +95,7 @@ export function alertMessage(wallet: string, f: Finding, explanation: string[] =
 }
 
 /** Alert for a token the chat watches without holding it. */
-export function tokenAlertMessage(f: Finding, explanation: string[] = []) {
+export function tokenAlertMessage(f: Finding, explanation: string[] = [], verdict?: Verdict) {
   const t = f.token;
   const evidence = t.signals
     .flatMap((s) => s.evidence)
@@ -100,6 +105,7 @@ export function tokenAlertMessage(f: Finding, explanation: string[] = []) {
     .join(" · ");
   return [
     `👁 <b>${esc(t.symbol)}</b>, a token you're watching`,
+    verdict ? verdictLine(verdict) : "",
     ...f.lines,
     ...explanation,
     evidence ? `Evidence: ${evidence}` : "",
@@ -192,7 +198,8 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
         const { findings, next } = diff(scan.tokens, await getJson<Record<string, SeenToken>>(key), prefs.drop);
         for (const f of findings) {
           const ex = await explainMove(f.token).catch(() => null);
-          await send(chat, alertMessage(wallet, f, ex ? explanationLines(ex) : []));
+          const v = await agentVerdict(f.token, ex);
+          await send(chat, alertMessage(wallet, f, ex ? explanationLines(ex) : [], v));
           if (f.drop) stats.drops++;
           if (f.risk) stats.alerts++;
           await logEvent({ kind: f.risk ? "risk" : "drop", token: f.token.symbol, detail: f.risk ? (f.token.signals[0]?.title ?? "Liquidity or holders fell") : "Price fell past the alert level" });
@@ -245,7 +252,8 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
         const { findings, next } = diff(tokens, prevSeen ?? {}, prefs.drop);
         for (const f of findings) {
           const ex = await explainMove(f.token).catch(() => null);
-          await send(chat, tokenAlertMessage(f, ex ? explanationLines(ex) : []));
+          const v = await agentVerdict(f.token, ex);
+          await send(chat, tokenAlertMessage(f, ex ? explanationLines(ex) : [], v));
           if (f.drop) stats.drops++;
           if (f.risk) stats.alerts++;
           await logEvent({ kind: f.risk ? "risk" : "drop", token: f.token.symbol, detail: `${f.risk ? (f.token.signals[0]?.title ?? "Liquidity or holders fell") : "Price fell past the alert level"} (watched token)` });

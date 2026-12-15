@@ -10,6 +10,7 @@ export async function GET(request: Request) {
   await tg("setMyCommands", {
     commands: [
       { command: "menu", description: "🛡 All options as buttons" },
+      { command: "ask", description: "🤖 Ask about the last token I checked" },
       { command: "tokens", description: "👁 Tokens I'm watching" },
       { command: "list", description: "🔔 Wallets I'm watching" },
       { command: "status", description: "🔄 Re-check my wallets now" },
