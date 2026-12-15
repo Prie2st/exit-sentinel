@@ -31,6 +31,16 @@ export function SiteHeader({ active }: { active?: "scan" | "token" | "alerts" | 
           <Link href="/activity" className={link(active === "activity")} aria-current={active === "activity" ? "page" : undefined}>
             Activity
           </Link>
+          <a
+            href={`https://t.me/${BOT}`}
+            target="_blank"
+            rel="noreferrer"
+            aria-label="Open Exit Sentinel in Telegram"
+            className="ml-1 inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#229ED9] px-2 text-[13px] font-medium text-white hover:bg-[#1c8cc2] sm:ml-2 sm:px-3 sm:text-[14px]"
+          >
+            <TelegramIcon />
+            <span className="hidden sm:inline">Open in Telegram</span>
+          </a>
         </nav>
       </div>
     </header>
@@ -50,6 +60,17 @@ export function SiteFooter() {
         <p>Built for the Long Tail hackathon on Solana. Signals, not financial advice.</p>
       </div>
     </footer>
+  );
+}
+
+/** The bot's Telegram username (public; same as TELEGRAM_BOT_USERNAME on the server). */
+export const BOT = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "ExitSentinelBot";
+
+function TelegramIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden fill="currentColor">
+      <path d="M21.9 4.3 18.6 19.8c-.2 1.1-.9 1.4-1.8.9l-5-3.7-2.4 2.3c-.3.3-.5.5-1 .5l.4-5.1 9.3-8.4c.4-.4-.1-.6-.6-.2L5.9 13.3 1 11.8c-1.1-.3-1.1-1.1.2-1.6L20.5 2.8c.9-.3 1.7.2 1.4 1.5z" />
+    </svg>
   );
 }
 
@@ -129,7 +150,7 @@ export function ConnectButton({ onConnected, label = "Connect wallet", primary =
         onClick={() => (wallets.length === 1 ? pick(wallets[0]) : setOpen((o) => !o))}
         disabled={busy}
         aria-expanded={open}
-        className={`inline-flex h-10 w-full items-center justify-center gap-2 whitespace-nowrap rounded-control px-4 text-[14px] font-medium disabled:opacity-50 sm:w-auto ${
+        className={`inline-flex h-11 w-full items-center justify-center gap-2 whitespace-nowrap rounded-control px-4 sm:h-10 text-[14px] font-medium disabled:opacity-50 sm:w-auto ${
           primary ? "bg-primary text-on-primary hover:bg-primary-hover" : "border border-hairline-strong bg-canvas text-ink-strong hover:bg-surface-2"
         }`}
       >

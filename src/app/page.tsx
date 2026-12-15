@@ -88,7 +88,7 @@ export default function ScanPage() {
               placeholder="Paste any Solana wallet address"
               spellCheck={false}
               autoComplete="off"
-              className="addr h-10 min-w-0 flex-1 rounded-md border border-control-border bg-canvas px-3 font-mono text-[13px] text-ink-strong outline-none placeholder:font-sans placeholder:text-[14px] placeholder:text-ink-subtle hover:border-ink-subtle"
+              className="addr h-11 w-full min-w-0 shrink-0 sm:h-10 sm:w-auto sm:flex-1 rounded-control border border-control-border bg-canvas px-3 font-mono text-[13px] text-ink-strong outline-none placeholder:font-sans placeholder:text-[14px] placeholder:text-ink-subtle hover:border-ink-subtle focus:border-primary"
             />
             <ConnectButton
               onConnected={(c) => {
@@ -101,7 +101,7 @@ export default function ScanPage() {
               type="submit"
               disabled={loading}
               aria-busy={loading}
-              className="h-10 whitespace-nowrap rounded-control bg-primary px-4 text-[14px] font-medium text-on-primary hover:bg-primary-hover disabled:opacity-50"
+              className="h-11 whitespace-nowrap rounded-control bg-primary px-4 text-[14px] font-medium text-on-primary hover:bg-primary-hover disabled:opacity-50 sm:h-10"
             >
               {loading ? "Scanning…" : "Scan my tokens"}
             </button>

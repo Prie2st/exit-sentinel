@@ -96,9 +96,9 @@ function TokenCheck() {
               onChange={(e) => setInput(e.target.value)}
               placeholder="Paste a token address (contract)"
               aria-label="Token address"
-              className="addr h-10 min-w-0 flex-1 rounded-control border border-hairline-strong bg-canvas px-3 text-[14px] text-ink-strong outline-none focus:border-primary"
+              className="addr h-11 w-full min-w-0 shrink-0 sm:h-10 sm:w-auto sm:flex-1 rounded-control border border-hairline-strong bg-canvas px-3 text-[14px] text-ink-strong outline-none focus:border-primary"
             />
-            <button type="submit" className="h-10 rounded-control bg-primary px-4 text-[14px] font-medium text-on-primary hover:bg-primary-hover">
+            <button type="submit" className="h-11 sm:h-10 rounded-control bg-primary px-4 text-[14px] font-medium text-on-primary hover:bg-primary-hover">
               Check token
             </button>
           </form>

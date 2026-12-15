@@ -73,7 +73,7 @@ function Alerts() {
               placeholder="Paste a Solana wallet address"
               spellCheck={false}
               autoComplete="off"
-              className="addr h-10 w-full rounded-md border border-control-border bg-canvas px-3 font-mono text-[13px] text-ink-strong outline-none placeholder:font-sans placeholder:text-[14px] placeholder:text-ink-subtle"
+              className="addr h-11 w-full rounded-control border border-control-border bg-canvas px-3 font-mono text-[13px] text-ink-strong outline-none placeholder:font-sans placeholder:text-[14px] placeholder:text-ink-subtle"
             />
             <div className="mt-2">
               <ConnectButton onConnected={(c) => setWallet(c.address)} label="Use my connected wallet" />

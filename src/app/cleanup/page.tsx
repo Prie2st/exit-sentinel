@@ -110,9 +110,9 @@ function Cleanup() {
             onChange={(e) => setWallet(e.target.value)}
             placeholder="Paste a Solana wallet address"
             aria-label="Solana wallet"
-            className="addr h-10 min-w-0 flex-1 rounded-control border border-hairline-strong bg-canvas px-3 text-[14px] text-ink-strong outline-none focus:border-primary"
+            className="addr h-11 w-full min-w-0 shrink-0 sm:h-10 sm:w-auto sm:flex-1 rounded-control border border-hairline-strong bg-canvas px-3 text-[14px] text-ink-strong outline-none focus:border-primary"
           />
-          <button type="submit" className="h-10 rounded-control border border-hairline-strong bg-canvas px-4 text-[14px] font-medium text-ink-strong hover:bg-surface-2">
+          <button type="submit" className="h-11 sm:h-10 rounded-control border border-hairline-strong bg-canvas px-4 text-[14px] font-medium text-ink-strong hover:bg-surface-2">
             Check
           </button>
           {!connected && <ConnectButton onConnected={onConnected} />}
