@@ -7,7 +7,23 @@ Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-ta
 - **Live app:** https://getoutpost.vercel.app
 - **Demo video:** _add link_
 
-<!-- Add 2–4 screenshots: wallet scan, an expanded high-risk token, the exit page, a Telegram alert. -->
+### Screenshots
+
+**Wallet scan:** every token you hold, each flag with its evidence.
+
+![Wallet scan](public/screenshots/wallet.jpg)
+
+**Check a token before you buy:** history, peak and fall, who holds it, who already made money, and a suggested maximum position.
+
+![Token check](public/screenshots/token.jpg)
+
+**Exit to USDC:** live Jupiter quote against the market price, with a Solana sale simulation before you sign.
+
+![Exit to USDC](public/screenshots/exit.jpg)
+
+**Watcher activity:** a public log of every scheduled check and every message sent.
+
+![Watcher activity](public/screenshots/activity.jpg)
 
 ## What it does
 
