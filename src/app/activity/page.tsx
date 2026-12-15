@@ -9,7 +9,7 @@ import { SiteFooter, SiteHeader } from "@/components/ui";
 import { listJson, scard, storeConfigured, type EventLog, type RunLog } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "Activity · Exit Sentinel" };
+export const metadata: Metadata = { title: "Activity · Outpost" };
 
 const KIND: Record<EventLog["kind"], { label: string; cls: string }> = {
   risk: { label: "Risk alert", cls: "bg-danger-fill text-on-danger" },
@@ -58,7 +58,7 @@ export default async function ActivityPage() {
       <SiteHeader active="activity" />
       <main className="workspace activity">
         <ToolIntro tool="activity" title={<>Watcher <br />activity</>}
-          description="Every 10 minutes, Exit Sentinel checks watched wallets. See when each check ran and what it sent. Wallet addresses and chats stay private."
+          description="Every 10 minutes, Outpost checks watched wallets. See when each check ran and what it sent. Wallet addresses and chats stay private."
           compact={!error}>
           <a className="action secondary" href="/activity">Refresh log ↻</a>
         </ToolIntro>

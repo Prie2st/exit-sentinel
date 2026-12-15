@@ -31,9 +31,9 @@ export async function GET(request: Request) {
     ? [
         `${LEVEL[t.level]}.`,
         ...urgent.map((s) => `• ${s.title}`),
-        "Sell to USDC with Jupiter. You sign in your own wallet; Exit Sentinel never holds funds. Data by CoinGecko API.",
+        "Sell to USDC with Jupiter. You sign in your own wallet. Outpost never holds funds. Data by CoinGecko API.",
       ].join("\n")
-    : "Sell this token to USDC with Jupiter. You sign in your own wallet.";
+    : "Sell this token to USDC with Jupiter. You sign in your own wallet with Outpost.";
   const href = (pct: number) => `${origin}/api/actions/exit?mint=${mint}&pct=${pct}`;
   return json({
     type: "action",
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
     const o = await order({ inputMint: mint, outputMint: USDC, amount: raw.toString(), taker: account });
     if (!o.transaction) return fail(/insufficient/i.test(o.errorMessage ?? "") ? "Not enough SOL to pay the network fee." : "Jupiter couldn't build this sale.", 422);
     // A Blink is sent by the wallet itself, so the sale must need only the seller's signature.
-    if (o.gasless || Buffer.from(o.transaction, "base64")[0] !== 1) return fail("This sale needs Jupiter to co-sign. Open it on exitsentinel.vercel.app instead.", 422);
+    if (o.gasless || Buffer.from(o.transaction, "base64")[0] !== 1) return fail("This sale needs Jupiter to co-sign. Open the exit in Outpost instead.", 422);
     const out = (Number(o.outAmount) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 2 });
     return json({ type: "transaction", transaction: o.transaction, message: `Selling ${pct === 100 ? "all" : `${pct}%`} of your ${row.symbol} for about ${out} USDC.` });
   } catch (err) {

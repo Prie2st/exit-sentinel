@@ -5,9 +5,10 @@ import "./globals.css";
 import "./tools.css";
 
 export const metadata: Metadata = {
-  title: "Exit Sentinel: know when a token you hold turns dangerous",
+  applicationName: "Outpost",
+  title: "Outpost · Know when to get out",
   description:
-    "Exit Sentinel watches the tokens in your Solana wallet for the signs that come before losses: the creator selling, holders leaving, liquidity that can be pulled. Plain English, with evidence, and a one-tap exit.",
+    "Scan your Solana wallet for token risks, get Telegram alerts from Outpost and review a USDC exit before you sign.",
 };
 
 export const viewport: Viewport = { themeColor: "#ffffff" };

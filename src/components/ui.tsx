@@ -21,9 +21,7 @@ export function SiteHeader({ active, onConnected }: {
   const [open, setOpen] = useState(false);
   return (
     <header id="top" className="masthead" onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
-      <Link href="/" aria-label="Exit Sentinel home" className="brand">
-        <Mark />Exit Sentinel
-      </Link>
+      <Brand />
       <nav id="navigation" className={open ? "expanded" : ""} aria-label="Main">
         {navigation.map(([key, label]) =>
           <Link key={key} href={key === "scan" ? "/" : "/" + key}
@@ -53,7 +51,7 @@ export function SiteFooter() {
       <div className="footer-wrap">
         <div className="footer-top">
           <div className="footer-about">
-            <Link className="brand" href="/" aria-label="Exit Sentinel home"><Mark />Exit Sentinel</Link>
+            <Brand />
             <p>Token risk checks and Telegram alerts for your Solana wallet.</p>
             <a href={`https://t.me/${BOT}`} target="_blank" rel="noreferrer" className="footer-bot">
               <TelegramIcon /> Open in Telegram
@@ -79,7 +77,7 @@ export function SiteFooter() {
         </div>
         <SignalArt />
         <div className="footer-bottom">
-          <p>© {new Date().getFullYear()} Exit Sentinel</p>
+          <p>© {new Date().getFullYear()} Outpost</p>
           <p><a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Data by CoinGecko</a> · <a href="https://jup.ag/" target="_blank" rel="noreferrer">Swaps by Jupiter</a></p>
           <p>For information only.</p>
         </div>
@@ -99,12 +97,13 @@ function TelegramIcon() {
   );
 }
 
-function Mark() {
+function Brand() {
   return (
-    <svg width="34" height="37" viewBox="0 0 34 37" aria-hidden>
-      <path d="M17 1 32 6v10q0 12-15 20Q2 28 2 16V6Z" fill="#ff621b" />
-      <path d="M8 17h17m-8-8 8 8-8 8" stroke="#151411" strokeWidth="3.6" fill="none" />
-    </svg>
+    <Link className="brand" href="/" aria-label="Outpost home">
+      <svg viewBox="0 0 1361 329" width="144" height="35" aria-hidden>
+        <use href="/brand/outpost.svg#logo" />
+      </svg>
+    </Link>
   );
 }
 

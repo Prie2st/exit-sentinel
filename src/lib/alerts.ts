@@ -132,7 +132,7 @@ export async function baselineHoldings(chat: string, wallet: string) {
 
 /** Morning summary of one chat's wallets. */
 function digestMessage(rows: { wallet: string; scan: WalletScan; before: number | null }[]) {
-  const lines = ["☀️ <b>Your Exit Sentinel morning check</b>"];
+  const lines = ["☀️ <b>Your Outpost morning check</b>"];
   for (const { wallet, scan, before } of rows) {
     const change = before ? ((scan.totalValueUsd - before) / before) * 100 : null;
     lines.push("", `<b>${short(wallet)}</b>: ${usd(scan.totalValueUsd)}` + (change !== null ? ` (${change >= 0 ? "+" : "−"}${Math.abs(change).toFixed(1)}% since yesterday)` : ""));

@@ -1,6 +1,6 @@
-# Exit Sentinel
+# Outpost
 
-**Know when to get out.** Exit Sentinel checks every token in your Solana wallet for the signs that usually come before a loss: the creator selling, holders leaving, liquidity that can be pulled, a few wallets holding most of the supply. It explains each one in plain English with the evidence, reads the token's own settings on Solana for traps (someone can take your tokens, a sell tax, a transfer blocker), messages you on Telegram when something new and serious happens and explains why, and lets you exit to USDC in one tap: tested on Solana first, with exactly what the exit costs before you sign.
+**Know when to get out.** Outpost checks every token in your Solana wallet for the signs that usually come before a loss: the creator selling, holders leaving, liquidity that can be pulled, a few wallets holding most of the supply. It explains each one in plain English with the evidence, reads the token's own settings on Solana for traps (someone can take your tokens, a sell tax, a transfer blocker), messages you on Telegram when something new and serious happens and explains why, and lets you exit to USDC in one tap: tested on Solana first, with exactly what the exit costs before you sign.
 
 Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-tail) (AI Agents track: an autonomous watcher that monitors, decides and acts).
 
@@ -12,7 +12,7 @@ Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-ta
 ## What it does
 
 1. **Scan** any wallet (paste it or connect). Every token except SOL and stablecoins gets a level, *Get out / High risk / Watch / No red flags*, and the reasons behind it, each with links to the evidence (creator wallet, the actual sale transactions, the pool).
-2. **Exit** a risky token to USDC. You choose 25%, 50% or all; Exit Sentinel gets a live Jupiter quote and shows what you'd receive, the minimum after slippage, and **how much the exit costs compared with CoinGecko's market price**. If selling everything at once is expensive, it says so and suggests selling in parts. You sign in your own wallet; nothing is ever held for you.
+2. **Exit** a risky token to USDC. You choose 25%, 50% or all; Outpost gets a live Jupiter quote and shows what you'd receive, the minimum after slippage, and **how much the exit costs compared with CoinGecko's market price**. If selling everything at once is expensive, it says so and suggests selling in parts. You sign in your own wallet; nothing is ever held for you.
 3. **Watch.** Connect the wallet to Telegram in one click. Every 10 minutes the watcher re-checks it and messages you only about what's **new**: a fresh high or critical signal, liquidity down 30%+ since the last check, or holders down 5%+. The first check records a baseline, so you're not flooded on day one. It also tells you when **anyone sends the wallet something**: SOL, tokens or NFTs, with the sender, the value and a link to the transaction. Your own swaps are ignored, and arrivals that look like scam airdrops (links in the name, dust from lookalike addresses, fake prices) come with a plain-English warning.
 4. **Check before you buy.** [`/token`](https://exitsentinel.vercel.app/token) (or paste a token into the bot) gives a token's whole story from CoinGecko: when it first traded and when it left its launchpad, its peak and how far it has fallen, its worst day, a price chart since launch, market cap and volume, how the supply is spread across holders and whether holders are leaving, the wallets that already took the most profit (flagging the creator), its GeckoTerminal score, categories and links, plus every risk check above. The top of the page sums it up in plain English: "It's 95% below its peak of $0.00499 on 24 Nov 2026." It also shows how far it has **already run since its first trade** ("6.6×"), and a **suggested max position**: the largest sale that costs no more than 2% beyond normal pool fees, measured with live Jupiter sell quotes at $100, $1k, $5k and $25k (FIONA: about $400; BONK: at least $25,000).
 5. **Watch any token, even one you don't hold.** Paste a token into the bot and tap **👁 Watch this token** (or **👁 Watch on Telegram** on its `/token` page). It gets the same alerts as your wallet: new risks, the creator selling, liquidity pulled, holders leaving, new on-chain traps and price drops. `/tokens` lists everything you watch; tap one for its full report.
@@ -21,7 +21,7 @@ Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-ta
 8. **Clean up.** `/cleanup` finds token **approvals** (another address allowed to spend your tokens, a common way wallets are drained) and **empty token accounts** (each locks about 0.002 SOL). One transaction, tested on Solana first and signed in your wallet, revokes the approvals and closes the accounts, sending the SOL back to you.
 9. **Price drops and a morning digest.** Get an alert when a token falls 20% (or your own `/drop` level) from its high since you started watching, and a short morning summary of every watched wallet (`/digest`).
 10. **See it working.** [`/activity`](https://exitsentinel.vercel.app/activity) is the watcher's public log: every run, what triggered it, how many wallets it checked and what it sent. No wallets or chats are shown.
-11. **Ask the bot.** [@ExitSentinelBot](https://t.me/ExitSentinelBot) works on its own too: paste any wallet address for the full report (every token, each warning with its evidence, buttons to watch it or sell a risky token), or paste a token address to check it before you buy.
+11. **Ask the bot.** [Outpost on Telegram](https://t.me/ExitSentinelBot) works on its own too: paste any wallet address for the full report (every token, each warning with its evidence, buttons to watch it or sell a risky token), or paste a token address to check it before you buy.
 
 Real examples from testing: a meme-coin trader's $1,818 bag of FIONA was flagged as too large for its liquidity; the live exit quote confirmed selling it all would cost 6.9–14% versus the market. On fresh pump.fun launches the scan caught creators selling ($999 within hours, with links to each sale) while the price fell 47% in an hour.
 
@@ -106,7 +106,7 @@ npm run dev
 
 ### Turning on Telegram alerts
 
-1. In Telegram, message **@BotFather**, send `/newbot`, and copy the token and username into `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BOT_USERNAME`.
+1. In Telegram, message **@BotFather**, send `/newbot`, and copy the token and username into `TELEGRAM_BOT_TOKEN` / `TELEGRAM_BOT_USERNAME`. Set `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME` to the same username for the website links. Use [the Outpost avatar](public/brand/telegram-avatar.png) as the bot’s profile photo.
 2. In Vercel → your project → **Storage**, add **Upstash Redis** (free). It sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
 3. Set `APP_URL`, `TELEGRAM_WEBHOOK_SECRET` and `CRON_SECRET` (any long random strings for the two secrets) and redeploy.
 4. Point the bot at the app once: `curl -H "Authorization: Bearer $CRON_SECRET" $APP_URL/api/telegram/setup`

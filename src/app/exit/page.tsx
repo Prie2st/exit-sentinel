@@ -237,7 +237,7 @@ function Exit() {
                       <div className="flex flex-col gap-2">
                         <ConnectButton primary onConnected={setConnected} label="Connect the wallet to sell" />
                         <p className="text-[12px] text-ink-subtle">
-                          You sign the sale in your own wallet. Exit Sentinel never holds your funds. Or{" "}
+                          You sign the sale in your own wallet. Outpost never holds your funds. Or{" "}
                           <button
                             type="button"
                             className="text-primary hover:underline"

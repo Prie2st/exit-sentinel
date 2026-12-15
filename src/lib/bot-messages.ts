@@ -171,7 +171,7 @@ const TRADER = "DuEVXPCXvxKb66UMzqgNom4hxxXgU38SSzvrHgTEFvVn";
 /** The /start and /menu message: one line of what it does, then buttons for everything. */
 export function welcomeMenu(appUrl: string): { html: string; buttons: Button[][] } {
   const html = [
-    "🛡 <b>Exit Sentinel</b>",
+    "🛡 <b>Outpost</b>",
     "I watch the Solana tokens you hold and tell you when to get out, with the evidence.",
     "",
     "Paste any <b>token</b> to check it before you buy, or any <b>wallet</b> for a risk report on everything in it.",
@@ -238,7 +238,7 @@ export function settingsMenu(p: { drop: number; digest: boolean; digestHourUtc: 
 }
 
 export const HELP = [
-  "<b>Exit Sentinel</b> warns you before a token in your wallet turns into a loss.",
+  "<b>Outpost</b> warns you before a token in your wallet turns into a loss.",
   "",
   "• <b>Paste a wallet address</b> for a full risk report on every token in it, then tap 🔔 to get alerts: when a token turns dangerous, and when anyone sends the wallet tokens, NFTs or SOL (with a warning if it looks like a scam airdrop).",
   "• <b>Watch any token</b>, even one you don't hold: tap 👁 under its report and I'll alert you if it turns dangerous.",

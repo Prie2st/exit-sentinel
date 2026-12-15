@@ -32,11 +32,14 @@ function createMask(art: Artwork, cols: number, rows: number) {
   const ctx = mask.getContext("2d", { willReadFrequently: true })!;
   const shape = isTool(art) ? new Path2D(tools[art]) : typeof art === "number" ? new Path2D(shapes[art]) : null;
 
-  return (angle: number, terrain?: HTMLImageElement) => {
+  return (angle: number, source?: HTMLImageElement) => {
     ctx.clearRect(0, 0, cols, rows);
     ctx.save();
-    if (terrain) {
-      ctx.drawImage(terrain, 0, 0, cols, rows);
+    if (source && art === "wordmark") {
+      // Sample just the lettering from the shared Outpost logo.
+      ctx.drawImage(source, 382, 66, 979, 246, 2, 1, cols - 4, rows - 2);
+    } else if (source) {
+      ctx.drawImage(source, 0, 0, cols, rows);
     } else if (shape) {
       // Project the front and the thickness of the glyph into the sample grid.
       const depth = Math.sin(angle) * 8;
@@ -48,13 +51,6 @@ function createMask(art: Artwork, cols: number, rows: number) {
         ctx.fillStyle = layer === 12 ? "#161616" : "#555";
         ctx.fill(shape, "evenodd");
       }
-    } else {
-      ctx.font = 'bold 50px "Roboto Variable", sans-serif';
-      ctx.letterSpacing = "-1.5px";
-      const title = "Exit Sentinel";
-      const m = ctx.measureText(title);
-      ctx.scale((cols - 4) / m.width, (rows - 6) / (m.actualBoundingBoxAscent + m.actualBoundingBoxDescent));
-      ctx.fillText(title, 1, m.actualBoundingBoxAscent + 3);
     }
     ctx.restore();
     return ctx.getImageData(0, 0, cols, rows).data;
@@ -74,7 +70,7 @@ function animate(canvas: HTMLCanvasElement, art: Artwork, paused: boolean) {
   const symbol = typeof art === "number" || isTool(art);
   const surface = landscape ? canvas.parentElement! : canvas;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-  const terrain = landscape ? new Image() : undefined;
+  const source = landscape || art === "wordmark" ? new Image() : undefined;
   let visible = false, disposed = false, ready = false, frame = 0, last = 0;
   let cols = 0, rows = 0, pitch = 0, left = 0, top = 0;
   let sample: ReturnType<typeof createMask>;
@@ -96,7 +92,7 @@ function animate(canvas: HTMLCanvasElement, art: Artwork, paused: boolean) {
   }
 
   function updateSource(angle: number) {
-    const pixels = sample(angle, terrain);
+    const pixels = sample(angle, source);
     for (let i = 0; i < base.length; i++) {
       const shade = pixels[4 * i];
       if (landscape) {
@@ -115,14 +111,14 @@ function animate(canvas: HTMLCanvasElement, art: Artwork, paused: boolean) {
     if (disposed) return;
     const w = canvas.clientWidth, h = canvas.clientHeight;
     if (!w || !h) return;
-    if (terrain) {
-      const url = window.innerWidth <= 760 ? "/small-height.png" : "/range-height.png";
-      if (terrain.getAttribute("src") !== url) {
+    if (source) {
+      const url = art === "wordmark" ? "/brand/outpost.svg" : window.innerWidth <= 760 ? "/small-height.png" : "/range-height.png";
+      if (source.getAttribute("src") !== url) {
         ready = false;
-        terrain.src = url;
+        source.src = url;
         return;
       }
-      if (!terrain.complete || !terrain.naturalWidth) return;
+      if (!source.complete || !source.naturalWidth) return;
     }
     const scale = Math.min(2, devicePixelRatio);
     canvas.width = Math.round(w * scale);
@@ -255,11 +251,10 @@ function animate(canvas: HTMLCanvasElement, art: Artwork, paused: boolean) {
     schedule();
   });
   const size = new ResizeObserver(resize);
-  if (terrain) {
-    terrain.onload = resize;
-    terrain.onerror = () => { canvas.dataset.fallback = "true"; };
+  if (source) {
+    source.onload = resize;
+    source.onerror = () => { canvas.dataset.fallback = "true"; };
   }
-  if (art === "wordmark") document.fonts.ready.then(resize);
   size.observe(canvas);
   viewport.observe(canvas);
   surface.addEventListener("pointermove", point);

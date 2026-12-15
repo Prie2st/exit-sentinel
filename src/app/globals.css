@@ -146,7 +146,9 @@ html { scroll-behavior: smooth; }
   font-weight:500;
   letter-spacing:-.025em;
 }
-.brand { font-size:21px; font-weight:680; letter-spacing:-.04em; gap:8px; }
+.brand { flex-shrink: 0; }
+.brand svg { width: 144px; height: auto; }
+.masthead .brand { color: #171613; }
 .masthead nav { margin:0 auto 0 5%; gap:clamp(20px,2.4vw,42px); color:#666560; }
 .masthead nav a:hover, .masthead [aria-current] { color:#111; }
 .masthead [aria-current]::before {
@@ -214,8 +216,7 @@ html { scroll-behavior: smooth; }
 }
 @media(max-width:640px) {
   .masthead { padding:0 16px; }
-  .brand { font-size:17px; gap:5px; }
-  .brand svg { width:26px; }
+  .brand svg { width: clamp(102px, 30vw, 125px); }
   .bot, .scanner > svg { display:none; }
   .mobile-bot { display:block; }
   .menu { margin-left:10px; }
@@ -335,7 +336,7 @@ h1, h2, h3 { text-wrap: balance; }
   touch-action: pan-y pinch-zoom;
 }
 .signal-art { aspect-ratio: 82 / 62; border-radius: 16px; }
-.footer-wordmark { aspect-ratio: 208 / 36; margin: 60px auto 48px; }
+.footer-wordmark { aspect-ratio: 208 / 54; margin: 60px auto 48px; }
 .check-note {
   margin-top: 24px;
 

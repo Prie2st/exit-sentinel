@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><rect width="400" height="400" fill="#111"/><path d="M200 60 80 106v94c0 76 52 137 120 164 68-27 120-88 120-164v-94z" fill="#fff"/><path d="M146 200h108m-46-46 46 46-46 46" stroke="#111" stroke-width="26" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="-8 0 330 330">
+  <title>Outpost</title>
+  <g id="mark" fill="#ff621b">
+      <path id="band" d="M0 194V104Q0 88 14 80L142 5Q157 -4 172 5L300 80Q314 88 314 104V122L254 158L157 101Z"/>
+      <use xlink:href="#band" transform="rotate(180 157 164.5)"/>
+      <path d="M157 135 206 164.5 157 194 108 164.5Z"/>
+    </g>
+</svg>

@@ -19,11 +19,11 @@ export async function GET(request: Request) {
   });
   // The chat's Menu button opens that command list.
   await tg("setChatMenuButton", { menu_button: { type: "commands" } });
-  await tg("setMyName", { name: "Exit Sentinel" }).catch(() => {}); // rate-limited by Telegram if repeated
+  await tg("setMyName", { name: "Outpost" }).catch(() => {}); // rate-limited by Telegram if repeated
   // Shown on the empty chat before someone taps Start (max 512 characters).
   await tg("setMyDescription", {
     description:
-      "🛡 Exit Sentinel watches the Solana tokens you hold and tells you when to get out.\n\n🔎 Paste a token: its history and every warning sign, before you buy.\n📋 Paste a wallet: a risk report on every token, then alerts when one turns dangerous.\n🚪 Get out: a tested exit to USDC, signed in your own wallet.\n\nRead-only. Never asks for keys. Data by CoinGecko API.",
+      "🛡 Outpost watches the Solana tokens you hold and tells you when to get out.\n\n🔎 Paste a token: its history and every warning sign, before you buy.\n📋 Paste a wallet: a risk report on every token, then alerts when one turns dangerous.\n🚪 Get out: a tested exit to USDC, signed in your own wallet.\n\nRead-only. Never asks for keys. Data by CoinGecko API.",
   });
   // Shown on the bot's profile and when it's shared (max 120 characters).
   await tg("setMyShortDescription", { short_description: "Watches your Solana tokens and tells you when to get out. Data by CoinGecko API." });
