@@ -8,7 +8,7 @@
 //   /help             what the bot does
 // Buttons send callback data: w:<wallet> watch, u:<wallet> unwatch, r:<wallet> report.
 import { APP_URL } from "@/lib/app-url";
-import { parsePolicy, describe, presets, requestedPolicy, policyCode } from "@/lib/policy";
+import { parsePolicy, describe } from "@/lib/policy";
 import { scanCleanup } from "@/lib/cleanup";
 import { tokenInfo } from "@/lib/coingecko";
 import { scanWallet } from "@/lib/risk";
@@ -24,14 +24,19 @@ import { cachedScout, scoutMessage } from "@/lib/scout";
 import { CHECK_PROMPT, HELP, historyLines, settingsMenu, short, tokenReport, walletReport, WALLET_PROMPT, welcomeMenu } from "@/lib/bot-messages";
 import { tokenProfile } from "@/lib/token-profile";
 import { explainMove, explanationLines } from "@/lib/explain";
+import { exitForWallet, exitQuote, forensics, routeCallback } from "@/lib/bot-router";
+import { homeScreen, isAddress, performanceScreen, policyFromText, policyScreen, replayMenu, savedPolicy, sendReport } from "@/lib/bot-features";
+import { firstDelivery, getSession, setSession, show } from "@/lib/bot-ui";
+import { readCalls } from "@/lib/store";
 
 export const maxDuration = 60;
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const MAX_WALLETS = 5;
 
 type Update = {
-  message?: { chat?: { id?: number }; text?: string };
-  callback_query?: { id: string; data?: string; message?: { chat?: { id?: number } } };
+  update_id?: number;
+  message?: { message_id?: number; chat?: { id?: number }; text?: string };
+  callback_query?: { id: string; data?: string; message?: { message_id?: number; chat?: { id?: number } } };
 };
 
 const getSub = async (chat: string) => (await getJson<Sub>(`sub:${chat}`)) ?? { wallets: [] };
@@ -133,6 +138,8 @@ async function walletMessage(chat: string, wallet: string) {
   const [scan, sub, clean] = await Promise.all([scanWallet(wallet), getSub(chat), scanCleanup(wallet, false).catch(() => null)]);
   const cleanup = clean ? { approvals: clean.approvals.length, empty: clean.empty.length, reclaimLamports: clean.reclaimLamports } : null;
   const { html, buttons } = walletReport(scan, APP_URL, sub.wallets.includes(wallet), cleanup);
+  await setSession(chat, { wallet });
+  buttons.push([{ text: "🚪 Exit intelligence for this wallet", callback_data: "exnew" }]);
   return send(chat, html, buttons);
 }
 
@@ -168,7 +175,12 @@ async function tokenMessage(chat: string, address: string) {
   buttons.unshift([watching ? { text: "👁 Stop watching this token", callback_data: `x:${address}` } : { text: "👁 Watch this token", callback_data: `t:${address}` }]);
   buttons.splice(1, 0, [{ text: "📝 Due-diligence memo", callback_data: `d:${address}` }]);
   if (geminiConfigured()) buttons.splice(2, 0, [{ text: "🤖 Ask Outpost about it", callback_data: `a:${address}` }]);
+  buttons.splice(buttons.length - 1, 0, [
+    { text: "🕸 Forensics", callback_data: `fo:${address}` },
+    { text: "🖼 Report", callback_data: `rep:${address}` },
+  ]);
   await setJson(`last:${chat}`, address, 24 * 3600).catch(() => {}); // the token free-text questions are about
+  await setSession(chat, { mint: address });
   return send(chat, lines.join("\n"), buttons);
 }
 
@@ -247,6 +259,16 @@ async function listMessage(chat: string) {
 async function onCallback(q: NonNullable<Update["callback_query"]>) {
   const chat = q.message?.chat?.id ? String(q.message.chat.id) : null;
   const [kind, wallet] = (q.data ?? "").split(":");
+  // New screens (menus, Radar, Exit, Policy, Replay, Performance, Forensics, Reports).
+  if (chat && q.data && /^(nav|rd|ex|exw|exnew|ext|exq|exc|po|rp|pf|fo|rep|mon|hist|sc|dd|ask)(:|$)/.test(q.data)) {
+    const slow = /^(rd:r|ext|exq|fo:|rep:|rp:img|pf:img|sc:now)/.test(q.data) && !/^(fo|rep):ask/.test(q.data);
+    await tg("answerCallbackQuery", { callback_query_id: q.id, text: slow ? "Working on it…" : undefined }).catch(() => {});
+    if (await routeCallback(chat, q.data, q.message?.message_id)) return;
+  }
+  if (kind === "m" && wallet === "menu" && chat) {
+    await tg("answerCallbackQuery", { callback_query_id: q.id }).catch(() => {});
+    return show(chat, homeScreen(), q.message?.message_id);
+  }
   if (chat && q.data?.startsWith("policy:")) {
     await tg("answerCallbackQuery", { callback_query_id: q.id }).catch(() => {});
     const policy = parsePolicy(q.data.slice(7));
@@ -275,23 +297,78 @@ async function onCallback(q: NonNullable<Update["callback_query"]>) {
   }
 }
 
+/** Answers to a guided prompt ("send a token address", "send a percentage"…). True when handled. */
+async function onAwaited(chat: string, text: string): Promise<boolean> {
+  const s = await getSession(chat);
+  if (!s.awaiting || text.startsWith("/")) return false;
+  const want = s.awaiting;
+  if (want === "exit-custom") {
+    const n = Number(text.replace("%", "").trim());
+    if (!Number.isFinite(n) || n <= 0 || n > 100) {
+      await send(chat, "Send a number from 1 to 100, e.g. <code>40</code>. Or /cancel.");
+      return true;
+    }
+    await setSession(chat, { awaiting: undefined });
+    await exitQuote(chat, undefined, [...new Set([Math.round(n), 100])].sort((a, b) => a - b));
+    return true;
+  }
+  if (want === "ask") {
+    await setSession(chat, { awaiting: undefined });
+    await askMessage(chat, text);
+    return true;
+  }
+  if (!isAddress(text)) {
+    await send(chat, "That doesn't look like a Solana address (32–44 letters and numbers). Paste it again, or /cancel.");
+    return true;
+  }
+  await setSession(chat, { awaiting: undefined });
+  if (want === "forensics") await forensics(chat, text.trim());
+  else if (want === "report") await sendReport(chat, text.trim());
+  else if (want === "dd") await memoMessage(chat, text.trim());
+  else if (want === "exit-wallet") await exitForWallet(chat, text.trim());
+  return true;
+}
+
 async function onMessage(chat: string, text: string) {
   const command = text.split(/\s+/)[0].split("@")[0].toLowerCase();
+  const arg = text.split(/\s+/)[1] ?? "";
+  if (command === "/cancel") {
+    await setSession(chat, { awaiting: undefined });
+    return show(chat, homeScreen());
+  }
+  if (await onAwaited(chat, text)) return;
   if (/^alert me /i.test(text)) {
-    const prefs = await getPrefs(chat);
-    const draft = requestedPolicy(text, {...presets.balanced, ...prefs});
-    if (!draft) return send(chat, "Try ‘Alert me if price drops 15% or exit costs over 4%’ or /policy for all settings.");
-    return send(chat, "Apply to all watched assets? " + describe(draft), [[{text:"Confirm policy", callback_data:"policy:"+policyCode(draft)}]]);
+    const screen = await policyFromText(chat, text);
+    if (!screen) return send(chat, "I couldn't read that rule. Try: <i>Alert me if liquidity drops 20%, the creator sells $5000, or exit costs 4%</i>. Or open /policy to set it with buttons.");
+    return show(chat, { ...screen, html: "Here's what I understood. Nothing is saved until you tap ✅ Save policy.\n\n" + screen.html });
   }
   if (command === "/policy" || /^\/start\s+policy_/.test(text)) {
     const args = text.replace(/^\/\S+\s*/, "").replace(/^policy_/, "").replaceAll("_", " ");
     const policy = parsePolicy(args);
-    if (!policy) {
-      const current = await getPrefs(chat);
-      return send(chat, `Price drop ${current.drop}%, liquidity loss ${current.liquidity ?? 30}%, creator sales ${current.creator ? "$"+current.creator : "standard rules"}, exit cost ${current.cost ? current.cost+"%" : "off"}. Send /policy conservative, /policy balanced or /policy aggressive. For custom thresholds use /policy 20 30 1000 5 (price %, liquidity %, creator USD, exit cost %).`,
-        [Object.entries(presets).map(([text, p]) => ({text, callback_data: "policy:"+policyCode(p)}))]);
-    }
-    return send(chat, "Apply to all watched assets? " + describe(policy), [[{text:"Confirm policy", callback_data:"policy:"+policyCode(policy)}]]);
+    const saved = await savedPolicy(chat);
+    await setSession(chat, { policyDraft: policy ?? undefined });
+    return show(chat, policyScreen(saved, policy));
+  }
+  if (command === "/home" || command === "/menu") return show(chat, homeScreen());
+  if (command === "/radar") return routeCallback(chat, "rd:0:all");
+  if (command === "/replay") return show(chat, replayMenu());
+  if (command === "/performance") {
+    const calls = (await readCalls().catch(() => [])).map((x) => x.call);
+    return show(chat, performanceScreen(calls, 7));
+  }
+  if (command === "/exit") {
+    if (isAddress(arg)) return exitForWallet(chat, arg);
+    return routeCallback(chat, "ex:start");
+  }
+  if (command === "/forensics") {
+    const mint = isAddress(arg) ? arg : (await getSession(chat)).mint;
+    if (mint && isAddress(arg)) return forensics(chat, mint);
+    return routeCallback(chat, "fo:ask");
+  }
+  if (command === "/report") {
+    const mint = isAddress(arg) ? arg : null;
+    if (mint) return sendReport(chat, mint);
+    return routeCallback(chat, "rep:ask");
   }
   if (command === "/start") {
     const code = text.split(/\s+/)[1];
@@ -300,19 +377,12 @@ async function onMessage(chat: string, text: string) {
       return watchToken(chat, code.slice(2));
     }
     const link = code ? await getJson<{ wallet: string }>(`link:${code}`) : null;
-    if (!link) {
-      const m = welcomeMenu(APP_URL);
-      return send(chat, m.html, m.buttons);
-    }
+    if (!link) return show(chat, homeScreen());
     await del(`link:${code}`);
     return watch(chat, link.wallet);
   }
   if (BASE58.test(text)) return addressMessage(chat, text);
   if (command === "/help") return send(chat, HELP, [[{ text: "⬅️ Menu", callback_data: "m:menu" }]]);
-  if (command === "/menu") {
-    const m = welcomeMenu(APP_URL);
-    return send(chat, m.html, m.buttons);
-  }
   if (command === "/settings") return onMenu(chat, "m", "settings");
   if (command === "/tokens") return tokensMessage(chat);
   if (command === "/drop") {
@@ -391,6 +461,8 @@ export async function POST(request: Request) {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (!secret || request.headers.get("x-telegram-bot-api-secret-token") !== secret) return new Response("forbidden", { status: 403 });
   const update = (await request.json().catch(() => null)) as Update | null;
+  // Telegram re-delivers updates it thinks failed; handle each one once.
+  if (typeof update?.update_id === "number" && !(await firstDelivery(update.update_id))) return Response.json({ ok: true, duplicate: true });
   const chat = update?.message?.chat?.id ? String(update.message.chat.id) : update?.callback_query?.message?.chat?.id ? String(update.callback_query.message.chat.id) : null;
   try {
     if (update?.callback_query) await onCallback(update.callback_query);

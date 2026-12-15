@@ -125,3 +125,8 @@ export async function readCalls(){
  const rows=await cmd<(string|null)[]>("MGET",...keys)
  return rows.flatMap((r,i)=>r?[{key:keys[i],call:JSON.parse(r) as import("./outcomes").Call}]:[])
 }
+
+/** Set a key only if it does not exist yet (true when this call set it). Used for webhook de-duplication. */
+export async function setOnce(key: string, ttlSec: number): Promise<boolean> {
+  return Boolean(await cmd("SET", key, "1", "EX", ttlSec, "NX"));
+}
