@@ -1,8 +1,10 @@
 "use client";
+import { useSectionLink } from "./use-section-link";
 import { useState } from "react";
 import type { TokenProfile } from "@/lib/token-profile";
 import { usd } from "./ui";
 export function Share({ p, decision }: { p: TokenProfile; decision: string }) {
+  useSectionLink("share");
   const [status, set] = useState("");
   const url = () =>
     location.origin + "/token?mint=" + encodeURIComponent(p.mint);
@@ -140,7 +142,7 @@ export function Share({ p, decision }: { p: TokenProfile; decision: string }) {
     }
   }
   return (
-    <div className="segments">
+    <div id="share" className="segments">
       <button onClick={copy}>Copy live link</button>
       <button onClick={() => save(false)}>Save PNG ↓</button>
       <button onClick={() => save(true)}>Print / PDF</button>

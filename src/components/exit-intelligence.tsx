@@ -71,7 +71,7 @@ export function ExitIntelligence({ scan }: { scan: WalletScan }) {
   const proceeds = quotes.reduce((s, q) => s + q.output.valueUsd!, 0);
   const within = quotes.filter((q) => q.gapPct != null && q.gapPct <= limit);
   return (
-    <section className="panel">
+    <section id="exit-intelligence" className="panel">
       <div className="lab-row">
         <h2>Exit intelligence</h2>
         <button

@@ -1,8 +1,10 @@
 "use client";
+import { useSectionLink } from "./use-section-link";
 import { useState } from "react";
 import { connections, type NodeData } from "@/lib/links";
 import { shortAddr, usd } from "./ui";
 export function Forensics({ mint }: { mint: string }) {
+  useSectionLink("forensics");
   const [data, set] = useState<{ nodes: NodeData[]; trades: number | null }>();
   const [focus, select] = useState(0);
   const [busy, load] = useState(false);
@@ -32,7 +34,7 @@ export function Forensics({ mint }: { mint: string }) {
     edges.filter((e) => e.direct || e.shared).flatMap((e) => [e.i, e.j]),
   );
   return (
-    <section className="panel">
+    <section id="forensics" className="panel">
       <div className="lab-row">
         <h2>Wallet forensics</h2>
         <button

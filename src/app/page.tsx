@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Metric } from "@/components/tools";
 import { ExitIntelligence } from "@/components/exit-intelligence";
 import { RiskChecks } from "@/components/risk-checks";
+import { FeatureExplorer } from "@/components/feature-explorer";
+import "./explorer.css";
 import { SignalArt } from "@/components/signal-art";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LevelBadge, LEVEL, SiteFooter, SiteHeader, signedPct, shortAddr, Spinner, TokenIcon, usd } from "@/components/ui";
@@ -80,7 +82,7 @@ export default function ScanPage() {
             <>
               <SignalArt index="terrain" />
               <h1>Know when<br />to get out<span>.</span></h1>
-              <p className="intro">Scan your Solana wallet for risky tokens, get Telegram alerts, and exit to USDC in one tap.</p>
+              <p className="intro">Spot risky Solana tokens, set Telegram alerts and see how much you could get back in USDC.</p>
             </>
           )}
           <form onSubmit={submit}>
@@ -110,7 +112,8 @@ export default function ScanPage() {
             </div>}
           </form>
           {!compact && (
-            <a className="down" href="#how" aria-label="What we check">
+            <a className="down" href="#explore">
+              Explore tools
               <svg width="22" height="22" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.5" fill="none" aria-hidden>
                 <path d="M10 2v15m-6-6 6 6 6-6" />
               </svg>
@@ -133,6 +136,7 @@ export default function ScanPage() {
 
           {scan && <Results scan={scan} connected={connected} />}
 
+          <FeatureExplorer hasResults={!!scan?.tokens.length} />
           <RiskChecks />
         </div>
       </main>

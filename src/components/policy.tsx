@@ -1,8 +1,10 @@
 "use client";
+import { useSectionLink } from "./use-section-link";
 import { useState } from "react";
 import { presets, type Policy } from "@/lib/policy";
 import { BOT } from "./ui";
 export function PolicyEditor() {
+  useSectionLink("policy");
   const [p, set] = useState<Policy>(presets.balanced);
   const fields = [
     ["drop", "Price drop from high (%)", 5, 90],
@@ -15,7 +17,7 @@ export function PolicyEditor() {
       Number.isInteger(p[key]) && p[key] >= min && p[key] <= max,
   );
   return (
-    <section className="panel">
+    <section id="policy" className="panel">
       <h2>Protection policy</h2>
       <p>
         Choose extra triggers for all watched wallets and tokens in your
