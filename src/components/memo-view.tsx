@@ -5,6 +5,7 @@
 // highlighted figure (or tile, bar or chip) shows the fact and its source link.
 
 import type { ReactNode } from "react";
+import { linkFigures } from "@/lib/memo-figures";
 
 export type MemoFact = { id: string; text: string; source: { label: string; href: string } };
 type Tone = "good" | "warn" | "bad" | "neutral";
@@ -55,81 +56,22 @@ function Sourced({ fact, children, className = "", block = false }: { fact: Memo
   );
 }
 
-// A figure right before a citation: a date, money, a percentage, a multiple or a plain number.
-const FIGURE = /\d{4}-\d{2}-\d{2}|[−+-]?\$?\d[\d,]*(?:\.\d+)?(?:\s?[kMB])?(?:%|×|x\b)?(?:\/100)?/g;
-
-const digits = (s: string) => s.replace(/[^\d.]/g, "");
-
-// Numbers that are labels, not data: "24 hours", "7-day", "24h", "under 2% extra cost", "top 10".
-const LABEL_AFTER = /^(\s?-?(hours?|days?|-hour|-day|h\b|d\b)|\s(extra|largest|most|wallets))/i;
-const LABEL_BEFORE = /(top|last|the|its|over the last|under)\s$/i;
-function figures(text: string): RegExpMatchArray[] {
-  return [...text.matchAll(FIGURE)].filter((m) => {
-    const i = m.index ?? 0;
-    const plain = /^\d{1,2}$/.test(m[0]) || /^\d%$/.test(m[0]);
-    return !(plain && (LABEL_AFTER.test(text.slice(i + m[0].length)) || LABEL_BEFORE.test(text.slice(Math.max(0, i - 16), i))));
-  });
-}
-
-/** Which cited fact a figure comes from: the one whose text contains the same number. */
-function factFor(figure: string, cited: MemoFact[]): MemoFact | undefined {
-  const d = digits(figure);
-  if (!d || d === ".") return undefined;
-  return cited.find((f) => figures(f.text).some((x) => digits(x[0]) === d));
-}
-
 const HIGHLIGHT =
   "memo-fig whitespace-nowrap rounded-md bg-[rgba(255,98,27,0.14)] px-1 py-px font-semibold text-ink-strong no-underline transition-colors hover:bg-[#ff621b] hover:text-white focus-visible:bg-[#ff621b] focus-visible:text-white";
 
 /** Memo text with each cited figure highlighted and linked to its own fact (citation markers removed). */
 function Rich({ text, byId }: { text: string; byId: Map<string, MemoFact> }) {
-  const norm = text.replace(/\[(F\d+(?:\s*,\s*F\d+)+)\]/g, (_, list: string) => list.split(/\s*,\s*/).map((x) => `[${x}]`).join(""));
-  // Split into text chunks, each followed by the citations right after it.
-  const chunks: { text: string; cited: MemoFact[] }[] = [];
-  for (const piece of norm.split(/((?:\s*\[F\d+\])+)/g)) {
-    if (/^(\s*\[F\d+\])+$/.test(piece)) {
-      const ids = [...piece.matchAll(/F\d+/g)].map((m) => m[0]);
-      const last = chunks[chunks.length - 1];
-      if (last) last.cited.push(...ids.map((id) => byId.get(id)).filter((f): f is MemoFact => !!f));
-    } else chunks.push({ text: piece, cited: [] });
-  }
   return (
     <>
-      {chunks.map((c, i) => {
-        if (!c.cited.length) return <span key={i}>{c.text}</span>;
-        const nodes: ReactNode[] = [];
-        let pos = 0;
-        let used = 0;
-        for (const m of figures(c.text)) {
-          const fact = factFor(m[0], c.cited);
-          if (!fact || m.index === undefined) continue;
-          nodes.push(c.text.slice(pos, m.index));
-          nodes.push(
-            <Sourced key={`${i}-${m.index}`} fact={fact} className={HIGHLIGHT}>
-              {m[0]}
-            </Sourced>,
-          );
-          pos = m.index + m[0].length;
-          used++;
-        }
-        nodes.push(c.text.slice(pos));
-        // Nothing in the sentence matched a figure: link its last number to the first citation.
-        if (!used) {
-          const all = figures(c.text);
-          const last = all[all.length - 1];
-          if (last?.index !== undefined)
-            return (
-              <span key={i}>
-                {c.text.slice(0, last.index)}
-                <Sourced fact={c.cited[0]} className={HIGHLIGHT}>
-                  {last[0]}
-                </Sourced>
-                {c.text.slice(last.index + last[0].length)}
-              </span>
-            );
-        }
-        return <span key={i}>{nodes}</span>;
-      })}
+      {linkFigures(text, byId).map((seg, i) =>
+        seg.fact ? (
+          <Sourced key={i} fact={seg.fact} className={HIGHLIGHT}>
+            {seg.text}
+          </Sourced>
+        ) : (
+          <span key={i}>{seg.text}</span>
+        ),
+      )}
     </>
   );
 }

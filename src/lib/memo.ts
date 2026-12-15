@@ -11,6 +11,7 @@ import { generate, geminiConfigured } from "./gemini";
 import { getJson, setJson } from "./store";
 import { tokenProfile, type TokenProfile } from "./token-profile";
 import { agentVerdict, ACTION_LABEL, type Verdict } from "./verdict";
+import { linkFigures } from "./memo-figures";
 
 /** "[F1, F2]" or "[F1,F2]" → "[F1][F2]", so every citation can become its own link. */
 export const splitCitations = (s: string) => s.replace(/\[(F\d+(?:\s*,\s*F\d+)+)\]/g, (_, list: string) => list.split(/\s*,\s*/).map((x) => `[${x}]`).join(""));
@@ -194,17 +195,60 @@ export async function writeMemo(mint: string): Promise<Memo> {
   return memo;
 }
 
-/** Telegram HTML: citations become numbered links to the data. */
+const bar = (share: number, width = 10) => {
+  const n = share > 0 ? Math.max(1, Math.min(width, Math.round((share / 100) * width))) : 0;
+  return "█".repeat(n) + "░".repeat(width - n);
+};
+const SECTION_ICON: Record<string, string> = { "Price history": "📈", "Liquidity and exit": "💧", "Who holds it": "👥", Security: "🔒", "Compared with its category": "🏷" };
+const TILE_ICON: Record<string, string> = { Price: "💵", "From its peak": "📉", Liquidity: "💧", "Safe exit size": "🚪", Holders: "👥", "Trust score": "🛡" };
+const TONE_DOT = { good: "🟢", warn: "🟠", bad: "🔴", neutral: "⚪️" } as const;
+
+/** Telegram HTML: an at-a-glance block, text charts, checks, then the memo with every figure a tappable link to its source. */
 export function memoHtml(m: Memo, esc: (s: string) => string): string {
-  const byId = new Map(m.facts.map((f, i) => [f.id, { n: i + 1, href: f.source.href }]));
-  const cite = (s: string) => esc(splitCitations(s)).replace(/\[(F\d+)\]/g, (_, id) => (byId.has(id) ? `<a href="${byId.get(id)!.href}">[${byId.get(id)!.n}]</a>` : ""));
-  return [
-    `📝 <b>Due diligence: ${esc(m.name)} (${esc(m.symbol)})</b>`,
-    `🧭 <b>Outpost: ${ACTION_LABEL[m.verdict.action]}</b> · ${esc(m.verdict.reason)}`,
-    "",
-    cite(m.summary),
-    ...m.sections.flatMap((s) => ["", `<b>${esc(s.title)}</b>`, cite(s.body)]),
-    "",
-    `<i>Every [n] links to the data behind it (CoinGecko, GeckoTerminal, Solscan, Jupiter). Not financial advice.</i>`,
-  ].join("\n");
+  const byId = new Map(m.facts.map((f) => [f.id, f]));
+  const link = (text: string, f: Fact | undefined | null) => (f ? `<a href="${esc(f.source.href)}">${esc(text)}</a>` : esc(text));
+  const rich = (text: string) => linkFigures(text, byId).map((seg) => (seg.fact ? link(seg.text, seg.fact as Fact) : esc(seg.text))).join("");
+  const v = m.visual;
+  const out = [`📝 <b>Due diligence · ${esc(m.name)} (${esc(m.symbol)})</b>`, `🧭 <b>Outpost: ${ACTION_LABEL[m.verdict.action]}</b>`, `<i>${esc(m.verdict.reason)}</i>`, "", rich(m.summary)];
+
+  if (v?.tiles.length) {
+    out.push("", "<b>📊 At a glance</b>");
+    for (const t of v.tiles) out.push(`${TILE_ICON[t.label] ?? TONE_DOT[t.tone]} ${esc(t.label)}: <b>${link(t.value, t.factId ? byId.get(t.factId) : null)}</b>${t.sub ? ` · ${esc(t.sub)}` : ""} ${TONE_DOT[t.tone]}`);
+  }
+  if (v?.peak) out.push("", `<b>📉 Price vs its peak</b>`, `<code>now ${bar((v.peak.priceUsd / v.peak.peakUsd) * 100)} peak</code>`, `${link(`${Math.abs(v.peak.fromPeakPct).toFixed(0)}% below its peak`, v.peak.factId ? byId.get(v.peak.factId) : null)}`);
+  if (v?.holders) {
+    const rows = [
+      ["Top 10", v.holders.top10],
+      ["11–20", v.holders.next10],
+      ["21–40", v.holders.next20],
+      ["Rest", v.holders.rest],
+    ] as const;
+    out.push("", `<b>👥 Who holds the supply</b>`, `<pre>${rows.map(([l, x]) => `${l.padEnd(7)}${bar(x)} ${x.toFixed(1).padStart(5)}%`).join("\n")}</pre>`);
+  }
+  const moves = (v?.moves ?? []).filter((x) => x.change24hPct !== null);
+  if (moves.length > 1) {
+    const max = Math.max(5, ...moves.map((x) => Math.abs(x.change24hPct!)));
+    const lines = moves.map((x) => {
+      const c = x.change24hPct!;
+      const name = !x.self && x.label.includes(" ") ? x.label.split(" ")[0] : x.label; // the category: "Pump.fun Ecosystem" → "Pump.fun"
+      const label = (x.self ? `▸ ${name}` : name).slice(0, 11).padEnd(11);
+      return `${label} ${c < 0 ? "▼" : "▲"}${(`${c > 0 ? "+" : ""}${c.toFixed(1)}%`).padStart(7)} ${"█".repeat(Math.max(1, Math.round((Math.abs(c) / max) * 8)))}`;
+    });
+    out.push("", "<b>🏷 24h move vs its category and peers</b>", `<pre>${esc(lines.join("\n"))}</pre>`);
+  }
+  if (v?.checks.length) {
+    const cells = v.checks.map((c) => `${c.ok ? "✅" : "❌"} ${esc(c.label)}`);
+    const rows: string[] = [];
+    for (let i = 0; i < cells.length; i += 2) rows.push(cells.slice(i, i + 2).join("   "));
+    out.push("", "<b>🔒 Security</b>", ...rows);
+  }
+  // The charts above already cover liquidity, holders and security; keep the write-ups they can't show.
+  const SHOWN_AS_CHARTS = new Set([
+    ...(v?.tiles.some((t) => t.label === "Liquidity") ? ["Liquidity and exit"] : []),
+    ...(v?.holders ? ["Who holds it"] : []),
+    ...(v?.checks.length ? ["Security"] : []),
+  ]);
+  for (const sec of m.sections.filter((x) => !SHOWN_AS_CHARTS.has(x.title))) out.push("", `<b>${SECTION_ICON[sec.title] ?? "•"} ${esc(sec.title)}</b>`, rich(sec.body));
+  out.push("", "<i>Tap any blue figure to open the data behind it (CoinGecko, GeckoTerminal, Solscan, Jupiter). Not financial advice.</i>");
+  return out.join("\n");
 }

@@ -77,7 +77,7 @@ const VERDICT_SYSTEM = [
   "watch = a real risk that isn't urgent yet: issuer powers over holders' tokens (freeze, mint, delegate, pause), heavy concentration, holders leaving, steady selling.",
   "hold = no warning applies to this token, or it only moves with the whole market.",
   'Reply with JSON only: {"action":"exit"|"watch"|"hold","reason":"<one plain sentence, max 25 words, naming the facts that decided it>"}.',
-  "The reason must agree with the action and talk about the token only: never mention thresholds, criteria, rules or the baseline.",
+  "The reason must agree with the action and talk about the token only: never mention thresholds, criteria, rules or the baseline, and never explain why a different action was not chosen (no \"not enough for an exit\"). Say what the facts show.",
   "Do not mention that you are an AI. No financial-advice disclaimers; the app adds its own.",
 ].join("\n");
 

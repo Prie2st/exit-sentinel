@@ -25,13 +25,18 @@ const memo: Memo = {
 
 describe("memoHtml", () => {
   const html = memoHtml(memo, esc);
-  it("links each citation to its source, numbered in order", () => {
-    assert.ok(html.includes('<a href="https://example.com/price">[1]</a>'));
-    assert.ok(html.includes('<a href="https://example.com/holders">[3]</a>'));
+  it("turns each cited figure into a link to its own source", () => {
+    assert.ok(html.includes('<a href="https://example.com/price">$1</a>'));
+    assert.ok(html.includes('<a href="https://example.com/holders">60%</a>'));
   });
+  it("shows no citation markers", () => assert.ok(!/\[F?\d+\]/.test(html)));
   it("drops citations to facts that don't exist", () => assert.ok(!html.includes("[F9]") && !html.includes("[9]")));
   it("escapes text written by the model", () => assert.ok(html.includes("&lt;b&gt;not html&lt;/b&gt;")));
   it("starts with the agent's call", () => assert.ok(html.split("\n")[1].includes("Watch closely")));
+  it("draws the holder split as a text chart", () => {
+    const withChart = memoHtml({ ...memo, visual: { ...memo.visual, holders: { top10: 60, next10: 10, next20: 10, rest: 20, factId: "F3" } } }, esc);
+    assert.match(withChart, /<pre>Top 10 ██████░░░░  60\.0%/);
+  });
 });
 
 describe("splitCitations", () => {
