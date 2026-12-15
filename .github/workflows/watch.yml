@@ -1,6 +1,6 @@
 # Backup trigger for Outpost's background check (the main 10-minute schedule
 # runs on cron-job.org; GitHub's free schedules are often delayed).
-# Needs two repository secrets: APP_URL (production site origin) and CRON_SECRET.
+# Set CRON_SECRET for the watcher. Forks must also set APP_URL.
 name: watch
 on:
   schedule:
@@ -12,5 +12,7 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Check watched wallets
+        env:
+          APP_URL: ${{ github.repository == 'Prie2st/outpost' && 'https://getoutpost.vercel.app' || secrets.APP_URL }}
         run: |
-          curl -fsS -A "outpost-github-actions" --max-time 90 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${{ secrets.APP_URL }}/api/cron"
+          curl -fsS -A "outpost-github-actions" --max-time 90 -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}" "${APP_URL}/api/cron"

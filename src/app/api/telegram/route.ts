@@ -7,6 +7,7 @@
 //   /stop             stop all alerts
 //   /help             what the bot does
 // Buttons send callback data: w:<wallet> watch, u:<wallet> unwatch, r:<wallet> report.
+import { APP_URL } from "@/lib/app-url";
 import { scanCleanup } from "@/lib/cleanup";
 import { tokenInfo } from "@/lib/coingecko";
 import { scanWallet } from "@/lib/risk";
@@ -22,7 +23,6 @@ import { explainMove, explanationLines } from "@/lib/explain";
 export const maxDuration = 60;
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const MAX_WALLETS = 5;
-const APP_URL = (process.env.APP_URL || "").replace(/\/$/, "");
 
 type Update = {
   message?: { chat?: { id?: number }; text?: string };

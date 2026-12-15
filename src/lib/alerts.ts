@@ -13,6 +13,7 @@
 // Tokens a chat watches without holding them get the same risk and price-drop alerts.
 
 import "server-only";
+import { APP_URL } from "@/lib/app-url";
 import { explainMove, explanationLines } from "./explain";
 import { findIncoming, incomingMessage, type SnapshotWithTime } from "./incoming";
 import { tokenPrices } from "./coingecko";
@@ -22,7 +23,6 @@ import { DEFAULT_PREFS, getJson, getPrefs, getTokenWatch, pushCapped, setJson, s
 import { esc, send } from "./telegram";
 import { SEVERITY_RANK, type TokenRisk, type WalletScan } from "./types";
 
-const APP_URL = (process.env.APP_URL || "").replace(/\/$/, "");
 const usd = (n: number) => (Math.abs(n) >= 1000 ? `$${Math.round(n).toLocaleString("en-US")}` : `$${n.toFixed(2)}`);
 const short = (a: string) => a.slice(0, 4) + "…" + a.slice(-4);
 

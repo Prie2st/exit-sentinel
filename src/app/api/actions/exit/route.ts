@@ -4,6 +4,7 @@
 // Any Blink-aware wallet or site can show it; the user signs in their own wallet.
 // Spec: https://solana.com/docs/advanced/actions
 
+import { APP_URL } from "@/lib/app-url";
 import { ACTION_HEADERS } from "@/lib/actions";
 import { walletBalances } from "@/lib/coingecko";
 import { order } from "@/lib/jupiter";
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const mint = url.searchParams.get("mint") ?? "";
   if (!BASE58.test(mint)) return fail("Add ?mint=<token address> to the link.");
-  const origin = (process.env.APP_URL || url.origin).replace(/\/$/, "");
+  const origin = APP_URL || url.origin;
   const t = await scanToken(mint).catch(() => null);
   const urgent = t ? t.signals.filter((s) => SEVERITY_RANK[s.severity] >= SEVERITY_RANK.medium).slice(0, 3) : [];
   const description = t
