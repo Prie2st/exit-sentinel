@@ -1,48 +1,47 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { Wallet } from "@wallet-standard/base";
 import { connectWallet, onWalletsChange, solanaWallets, type Connected } from "@/lib/wallet";
 import type { Severity } from "@/lib/types";
 
-export function SiteHeader({ active }: { active?: "scan" | "token" | "alerts" | "activity" }) {
-  const link = (on: boolean) =>
-    `whitespace-nowrap rounded-md px-2 py-1.5 text-[13px] leading-5 sm:px-2.5 sm:text-[14px] ${on ? "bg-surface-2 text-ink-strong" : "text-ink-subtle hover:text-ink-strong"}`;
+const navigation = [
+  ["scan", "Scan wallet"], ["token", "Check token"], ["cleanup", "Cleanup"],
+  ["alerts", "Alerts"], ["activity", "Activity"],
+] as const;
+
+export function SiteHeader({ active, onConnected }: {
+  active?: typeof navigation[number][0];
+  onConnected?: (c: Connected) => void;
+}) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
   return (
-    <header className="border-b border-hairline">
-      <div className="mx-auto flex h-14 w-full max-w-[1120px] items-center justify-between gap-3 px-4 sm:px-6">
-        <Link href="/" aria-label="Exit Sentinel home" className="flex shrink-0 items-center gap-2 whitespace-nowrap text-[15px] font-medium tracking-[-0.01em] text-ink-strong">
-          <Mark />
-          <span className="hidden sm:inline">Exit Sentinel</span>
-        </Link>
-        <nav className="flex items-center gap-0.5 sm:gap-1" aria-label="Main">
-          <Link href="/" className={link(active === "scan")} aria-current={active === "scan" ? "page" : undefined}>
-            <span className="sm:hidden">Scan</span>
-            <span className="hidden sm:inline">Scan wallet</span>
+    <header className="masthead" onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
+      <Link href="/" aria-label="Exit Sentinel home" className="brand">
+        <Mark />Exit Sentinel
+      </Link>
+      <nav id="navigation" className={open ? "expanded" : ""} aria-label="Main">
+        {navigation.map(([key, label]) =>
+          <Link key={key} href={key === "scan" ? "/" : "/" + key}
+            onClick={() => setOpen(false)} aria-current={active === key ? "page" : undefined}>
+            {label}
           </Link>
-          <Link href="/token" className={link(active === "token")} aria-current={active === "token" ? "page" : undefined}>
-            <span className="sm:hidden">Token</span>
-            <span className="hidden sm:inline">Check token</span>
-          </Link>
-          <Link href="/alerts" className={link(active === "alerts")} aria-current={active === "alerts" ? "page" : undefined}>
-            Alerts
-          </Link>
-          <Link href="/activity" className={link(active === "activity")} aria-current={active === "activity" ? "page" : undefined}>
-            Activity
-          </Link>
-          <a
-            href={`https://t.me/${BOT}`}
-            target="_blank"
-            rel="noreferrer"
-            aria-label="Open Exit Sentinel in Telegram"
-            className="ml-1 inline-flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#229ED9] px-2 text-[13px] font-medium text-white hover:bg-[#1c8cc2] sm:ml-2 sm:px-3 sm:text-[14px]"
-          >
-            <TelegramIcon />
-            <span className="hidden sm:inline">Open in Telegram</span>
-          </a>
-        </nav>
-      </div>
+        )}
+        <a className="mobile-bot" href={`https://t.me/${BOT}`} target="_blank" rel="noreferrer">Telegram ↗</a>
+      </nav>
+      <a className="bot" href={`https://t.me/${BOT}`} target="_blank" rel="noreferrer">
+        <TelegramIcon /> Telegram
+      </a>
+      <ConnectButton onConnected={onConnected ?? (c => router.push("/?wallet=" + c.address))} />
+      <button type="button" className="menu" aria-controls="navigation" aria-label="Toggle navigation"
+        aria-expanded={open} onClick={() => setOpen(!open)}>
+        <svg viewBox="0 0 24 24" width="24" height="24" stroke="currentColor" strokeWidth="2">
+          <path d={open ? "M5 5l14 14M5 19L19 5" : "M2 8h20M2 16h20"} />
+        </svg>
+      </button>
     </header>
   );
 }
@@ -74,12 +73,11 @@ function TelegramIcon() {
   );
 }
 
-/** 20px brand mark: a shield with an exit arrow. */
 function Mark() {
   return (
-    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden className="text-ink-strong">
-      <path d="M10 1.75 3.5 4.25v5.1c0 4.1 2.8 7.4 6.5 8.9 3.7-1.5 6.5-4.8 6.5-8.9v-5.1z" fill="currentColor" />
-      <path d="M7 10h6m-2.5-2.5L13 10l-2.5 2.5" stroke="#fff" strokeWidth="1.5" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+    <svg width="34" height="37" viewBox="0 0 34 37" aria-hidden>
+      <path d="M17 1 32 6v10q0 12-15 20Q2 28 2 16V6Z" fill="#ff621b" />
+      <path d="M8 17h17m-8-8 8 8-8 8" stroke="#151411" strokeWidth="3.6" fill="none" />
     </svg>
   );
 }
@@ -144,7 +142,7 @@ export function ConnectButton({ onConnected, label = "Connect wallet", primary =
   };
 
   return (
-    <div className="relative">
+    <div className="relative" onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false); }} onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
       <button
         type="button"
         onClick={() => (wallets.length === 1 ? pick(wallets[0]) : setOpen((o) => !o))}

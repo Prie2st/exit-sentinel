@@ -50,7 +50,9 @@ function Cleanup() {
 
   useEffect(() => {
     const w = params.get("wallet");
-    if (w) load(w);
+    if (!w) return;
+    const timer = setTimeout(() => load(w), 0);
+    return () => clearTimeout(timer);
   }, [params, load]);
 
   const onConnected = (c: Connected) => {
@@ -88,7 +90,7 @@ function Cleanup() {
 
   return (
     <>
-      <SiteHeader />
+      <SiteHeader active="cleanup" onConnected={onConnected} />
       <main className="mx-auto w-full max-w-[880px] px-4 sm:px-6">
         <section className="pt-12 sm:pt-16">
           <h1 className="text-[32px] font-semibold leading-tight tracking-[-0.02em] text-ink-strong sm:text-[40px]">Clean up your wallet</h1>

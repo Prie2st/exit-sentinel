@@ -5,7 +5,7 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { LevelBadge, LEVEL, shortAddr, signedPct, SiteFooter, SiteHeader, Spinner, TokenIcon, usd } from "@/components/ui";
+import { LevelBadge, LEVEL, shortAddr, signedPct, SiteFooter, SiteHeader, Spinner, TokenIcon } from "@/components/ui";
 import type { TokenProfile } from "@/lib/token-profile";
 import { SEVERITY_RANK } from "@/lib/types";
 import { multipleText } from "@/lib/sizing";
@@ -64,8 +64,11 @@ function TokenCheck() {
   useEffect(() => {
     const m = params.get("mint");
     if (m && BASE58.test(m)) {
-      setInput(m);
-      load(m);
+      const timer = setTimeout(() => {
+        setInput(m);
+        load(m);
+      }, 0);
+      return () => clearTimeout(timer);
     }
   }, [params, load]);
 

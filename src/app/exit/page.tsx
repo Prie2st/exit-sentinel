@@ -124,7 +124,7 @@ function Exit() {
 
   return (
     <>
-      <SiteHeader />
+      <SiteHeader onConnected={setConnected} />
       <main className="mx-auto w-full max-w-[640px] px-4 sm:px-6">
         <Link href={`/?wallet=${wallet}`} className="mt-8 inline-block text-[13px] text-ink-subtle hover:text-ink-strong">
           ← Back to {shortAddr(wallet)}

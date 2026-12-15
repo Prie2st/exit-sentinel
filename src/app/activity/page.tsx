@@ -25,7 +25,7 @@ function ago(iso: string) {
 }
 const time = (iso: string) => new Date(iso).toISOString().slice(5, 16).replace("T", " ") + " UTC";
 
-export default async function ActivityPage() {
+async function readActivity() {
   let runs: RunLog[] = [];
   let events: EventLog[] = [];
   let watchers = 0;
@@ -45,6 +45,11 @@ export default async function ActivityPage() {
   const sent24 = day.reduce((s, r) => s + r.alerts + r.drops + r.incoming, 0);
   const avgMs = day.length ? Math.round(day.reduce((s, r) => s + r.ms, 0) / day.length) : null;
   const last = runs[0];
+  return { runs, events, watchers, error, day, sent24, avgMs, last };
+}
+
+export default async function ActivityPage() {
+  const { runs, events, watchers, error, day, sent24, avgMs, last } = await readActivity();
 
   return (
     <>

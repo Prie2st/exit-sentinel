@@ -49,7 +49,7 @@ function Alerts() {
 
   return (
     <>
-      <SiteHeader active="alerts" />
+      <SiteHeader active="alerts" onConnected={c => setWallet(c.address)} />
       <main className="mx-auto w-full max-w-[1120px] px-4 sm:px-6">
         <section className="pt-16 pb-10 text-center sm:pt-24">
           <h1 className="mx-auto max-w-3xl text-[clamp(2.25rem,1.4rem+3vw,3.5rem)] font-medium leading-[1.05] tracking-[-0.035em] text-ink-strong text-balance">

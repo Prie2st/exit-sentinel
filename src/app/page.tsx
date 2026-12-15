@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ConnectButton, LevelBadge, LEVEL, SiteFooter, SiteHeader, signedPct, shortAddr, Spinner, TokenIcon, usd } from "@/components/ui";
+import { LevelBadge, LEVEL, SiteFooter, SiteHeader, signedPct, shortAddr, Spinner, TokenIcon, usd } from "@/components/ui";
 import { SEVERITY_RANK, type Severity, type TokenRisk, type WalletScan } from "@/lib/types";
 import type { Connected } from "@/lib/wallet";
 
@@ -64,67 +64,50 @@ export default function ScanPage() {
 
   return (
     <>
-      <SiteHeader active="scan" />
-      <main className="mx-auto w-full max-w-[1120px] px-4 sm:px-6">
-        <section className="pt-16 pb-10 text-center sm:pt-24">
-          <h1 className="mx-auto max-w-3xl text-[clamp(2.25rem,1.4rem+3vw,3.5rem)] font-medium leading-[1.05] tracking-[-0.035em] text-ink-strong text-balance">
-            Know when to get out.
-          </h1>
-          <p className="mx-auto mt-5 max-w-[640px] text-[18px] leading-7 tracking-[-0.01em] text-ink-subtle text-pretty">
-            Exit Sentinel checks every token in your Solana wallet for the signs that usually come before a loss: the creator selling, holders
-            leaving, liquidity that can be pulled. Plain English, with the evidence, and a one-tap exit to USDC.
-          </p>
-        </section>
-
-        <form onSubmit={submit} className="mx-auto max-w-[760px] rounded-xl bg-canvas p-4 shadow-md sm:p-5">
-          <label htmlFor="wallet" className="mb-2 block text-[13px] font-medium leading-4 text-ink-strong">
-            Solana wallet
-          </label>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              id="wallet"
-              value={address}
-              onChange={(e) => setAddress(e.target.value)}
-              placeholder="Paste any Solana wallet address"
-              spellCheck={false}
-              autoComplete="off"
-              className="addr h-11 w-full min-w-0 shrink-0 sm:h-10 sm:w-auto sm:flex-1 rounded-control border border-control-border bg-canvas px-3 font-mono text-[13px] text-ink-strong outline-none placeholder:font-sans placeholder:text-[14px] placeholder:text-ink-subtle hover:border-ink-subtle focus:border-primary"
-            />
-            <ConnectButton
-              onConnected={(c) => {
-                setConnected(c);
-                setAddress(c.address);
-                run(c.address);
-              }}
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              aria-busy={loading}
-              className="h-11 whitespace-nowrap rounded-control bg-primary px-4 text-[14px] font-medium text-on-primary hover:bg-primary-hover disabled:opacity-50 sm:h-10"
-            >
-              {loading ? "Scanning…" : "Scan my tokens"}
-            </button>
-          </div>
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-[13px] text-ink-subtle">
-            Try an example:
-            {EXAMPLES.map((ex) => (
-              <button
-                key={ex.address}
-                type="button"
-                onClick={() => {
+      <SiteHeader active="scan" onConnected={c => {
+        setConnected(c);
+        setAddress(c.address);
+        run(c.address);
+      }} />
+      <main>
+        <section className={loading || scan || error ? "hero compact" : "hero"}>
+          <h1>Know when<br />to get out<span>.</span></h1>
+          <p className="intro">Scan your Solana wallet for risky tokens, get Telegram alerts, and exit to USDC in one tap.</p>
+          <form onSubmit={submit}>
+            <div className="scanner">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
+                <path d="M20 8V6a2 2 0 0 0-2-2H5a3 3 0 0 0 0 6h16v11H5a3 3 0 0 1-3-3V7" transform="translate(0 -1)" strokeLinejoin="round"/>
+                <circle cx="16.5" cy="14.5" r="1.5" fill="currentColor" stroke="none"/>
+              </svg>
+              <input id="wallet" aria-label="Solana wallet address" value={address}
+                onChange={e => setAddress(e.target.value)}
+                placeholder="Paste Solana wallet address" spellCheck={false} autoComplete="off" />
+              <button type="submit" disabled={loading} aria-busy={loading}>
+                {loading ? "Scanning…" : "Scan wallet"}
+                <svg width="19" height="19" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.8" fill="none" aria-hidden>
+                  <path d="M2 10h15m-6-6 6 6-6 6"/>
+                </svg>
+              </button>
+            </div>
+            <div className="examples">
+              Try an example
+              {EXAMPLES.map(ex =>
+                <button key={ex.address} type="button" onClick={() => {
                   setAddress(ex.address);
                   run(ex.address);
-                }}
-                className="h-7 rounded-full border border-hairline-strong px-3 text-[13px] text-ink hover:bg-surface-2"
-              >
-                {ex.label}
-              </button>
-            ))}
-          </div>
-          <p className="mt-3 text-[12px] leading-4 text-ink-subtle">Read-only. Scanning never asks you to sign anything.</p>
-        </form>
-
+                }}>{ex.label}</button>
+              )}
+            </div>
+          </form>
+          {!loading && !scan && !error && (
+            <a className="down" href="#how" aria-label="What we check">
+              <svg width="22" height="22" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.5" fill="none" aria-hidden>
+                <path d="M10 2v15m-6-6 6 6 6-6" />
+              </svg>
+            </a>
+          )}
+        </section>
+        <div className="mx-auto w-full max-w-[1120px] px-4 sm:px-6">
         {loading && (
           <div className="mx-auto mt-10 flex max-w-md items-center justify-center gap-2 text-[13px] text-ink" aria-live="polite">
             <Spinner /> Checking creators, holders, liquidity and trading for each token…
@@ -141,6 +124,7 @@ export default function ScanPage() {
         {scan && <Results scan={scan} connected={connected} />}
 
         <HowItWorks />
+        </div>
       </main>
       <SiteFooter />
     </>
