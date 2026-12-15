@@ -27,6 +27,30 @@ import { esc, send } from "./telegram";
 import { SEVERITY_RANK, type TokenRisk, type WalletScan } from "./types";
 import { ACTION_LABEL, agentVerdict, type Verdict } from "./verdict";
 import { cachedScout, scoutMessage } from "./scout";
+import type { Button } from "./telegram";
+
+/** Actions under every alert. Exit opens the website's signing flow for wallet alerts. */
+export function alertButtons(mint: string, wallet?: string): Button[][] {
+  return [
+    [
+      { text: "🔎 Check token", callback_data: `k:${mint}` },
+      wallet && APP_URL ? { text: "🚪 Exit options", url: `${APP_URL}/exit?mint=${mint}&wallet=${wallet}` } : { text: "🚪 Exit intelligence", callback_data: "ex:start" },
+    ],
+    [
+      { text: "🕸 Forensics", callback_data: `fo:${mint}` },
+      { text: "🖼 Report", callback_data: `rep:${mint}` },
+    ],
+    [
+      { text: "🔕 Mute 24h", callback_data: `mute:${mint}` },
+      { text: "🛡 Policy", callback_data: "po:menu" },
+    ],
+  ];
+}
+
+/** Muted tokens still update their baseline; they just don't message this chat for 24 hours. */
+const isMuted = (chat: string, mint: string) => getJson<number>(`mute:${chat}:${mint}`).then(Boolean, () => false);
+const remember = (chat: string, f: Finding) =>
+  pushCapped(`hist:${chat}`, { at: new Date().toISOString(), symbol: f.token.symbol, mint: f.token.mint, kind: f.risk ? "risk" : "drop", title: f.risk ? (f.token.signals[0]?.title ?? "Liquidity or holders changed") : "Price fell past your alert level" }, 30).catch(() => {});
 
 /** "🧭 Outpost: 🔴 Get out now · <reason>" */
 export const verdictLine = (v: Verdict) => `🧭 <b>Outpost: ${ACTION_LABEL[v.action]}</b> · ${esc(v.reason)}`;
@@ -256,9 +280,11 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
           }
         }
         for (const f of findings) {
+          if (await isMuted(chat, f.token.mint)) continue;
           const ex = await explainMove(f.token).catch(() => null);
           const v = await agentVerdict(f.token, ex);
-          await send(chat, alertMessage(wallet, f, ex ? explanationLines(ex) : [], v));
+          await send(chat, alertMessage(wallet, f, ex ? explanationLines(ex) : [], v), alertButtons(f.token.mint, wallet));
+          await remember(chat, f);
           await track(f, v);
           if (f.drop) stats.drops++;
           if (f.risk) stats.alerts++;
@@ -311,9 +337,11 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
         const prevSeen = await getJson<Record<string, SeenToken>>(key);
         const { findings, next } = diff(tokens, prevSeen ?? {}, prefs.drop, prefs);
         for (const f of findings) {
+          if (await isMuted(chat, f.token.mint)) continue;
           const ex = await explainMove(f.token).catch(() => null);
           const v = await agentVerdict(f.token, ex);
-          await send(chat, tokenAlertMessage(f, ex ? explanationLines(ex) : [], v));
+          await send(chat, tokenAlertMessage(f, ex ? explanationLines(ex) : [], v), alertButtons(f.token.mint));
+          await remember(chat, f);
           await track(f, v);
           if (f.drop) stats.drops++;
           if (f.risk) stats.alerts++;

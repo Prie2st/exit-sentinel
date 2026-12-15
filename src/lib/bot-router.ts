@@ -40,7 +40,7 @@ import { CANCEL, HOME, getSession, setSession, show, type Screen } from "./bot-u
 import { walletBalances } from "./coingecko";
 import { presets, type Policy } from "./policy";
 import { cachedScout, scoutMessage } from "./scout";
-import { getJson, readCalls, sadd, setPrefs, smembers, srem } from "./store";
+import { getJson, readCalls, sadd, setJson, setPrefs, smembers, srem } from "./store";
 import { esc, send } from "./telegram";
 
 const loading = (text: string): Screen => ({ html: `⏳ ${text}`, buttons: [[HOME]] });
@@ -204,6 +204,12 @@ export async function routeCallback(chat: string, data: string, mid?: number): P
       if (!isAddress(a)) return false;
       await setSession(chat, { mint: a });
       await sendReport(chat, a);
+      return true;
+    }
+    case "mute": {
+      if (!isAddress(a)) return false;
+      await setJson(`mute:${chat}:${a}`, Date.now(), 24 * 3600);
+      await send(chat, "🔕 Muted for 24 hours. I'll keep tracking it quietly and alert you again after that. Change thresholds any time in /policy.");
       return true;
     }
     case "mon":

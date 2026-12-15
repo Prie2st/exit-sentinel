@@ -32,9 +32,11 @@ export function requestedPolicy(text: string, base: Policy) {
   for (const clause of clean
     .replace(/^alert me (?:if|when|whenever) /, "")
     .replace(/[.!]$/, "")
-    .split(/,?\s+(?:and|or)\s+/)) {
+    // Clauses are separated by commas and/or "and" / "or".
+    .split(/\s*,\s*(?:(?:and|or)\s+)?|\s+(?:and|or)\s+/)
+    .filter(Boolean)) {
     const match = clause.match(
-      /^(?:when |if )?(?:the |a )?(creator sells?|liquidity (?:falls?|drops?)|price (?:falls?|drops?)|exit costs?|selling my position would cost)\s+(?:(?:by|over|more than) )?(\$?)(\d+)(%?)$/,
+      /^(?:when |if )?(?:the |a |my )?(creator sells?|liquidity (?:falls?|drops?)|price (?:falls?|drops?)|exit costs?|exit cost (?:exceeds?|is over|is above|goes above|rises above)|selling my position would cost)\s+(?:(?:by|over|more than|above|exceeds?) )?(\$?)(\d+)(%?)$/,
     );
     if (!match) return null;
     const [, label, currency, num, percent] = match;

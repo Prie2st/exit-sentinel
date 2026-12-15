@@ -260,7 +260,7 @@ async function onCallback(q: NonNullable<Update["callback_query"]>) {
   const chat = q.message?.chat?.id ? String(q.message.chat.id) : null;
   const [kind, wallet] = (q.data ?? "").split(":");
   // New screens (menus, Radar, Exit, Policy, Replay, Performance, Forensics, Reports).
-  if (chat && q.data && /^(nav|rd|ex|exw|exnew|ext|exq|exc|po|rp|pf|fo|rep|mon|hist|sc|dd|ask)(:|$)/.test(q.data)) {
+  if (chat && q.data && /^(nav|rd|ex|exw|exnew|ext|exq|exc|po|rp|pf|fo|rep|mon|hist|sc|dd|ask|mute)(:|$)/.test(q.data)) {
     const slow = /^(rd:r|ext|exq|fo:|rep:|rp:img|pf:img|sc:now)/.test(q.data) && !/^(fo|rep):ask/.test(q.data);
     await tg("answerCallbackQuery", { callback_query_id: q.id, text: slow ? "Working on it…" : undefined }).catch(() => {});
     if (await routeCallback(chat, q.data, q.message?.message_id)) return;
