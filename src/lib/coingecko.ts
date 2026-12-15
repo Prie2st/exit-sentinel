@@ -91,6 +91,9 @@ export type TokenInfo = {
   address: string;
   symbol: string;
   decimals?: number;
+  coingecko_coin_id?: string | null;
+  categories?: string[];
+  gt_category_ids?: string[];
   name: string;
   image_url: string | null;
   developer_address: string | null;
@@ -118,7 +121,7 @@ export type PoolRow = {
   volume: { h1: number; h24: number };
 };
 
-type RawPool = {
+export type RawPool = {
   attributes: {
     address: string;
     name: string;
@@ -132,7 +135,7 @@ type RawPool = {
   relationships?: { dex?: { data?: { id?: string } } };
 };
 
-const toPool = (p: RawPool): PoolRow => {
+export const toPool = (p: RawPool): PoolRow => {
   const a = p.attributes;
   const n = (v: string | null | undefined) => (v ? Number(v) : 0);
   const tx = (k: string) => a.transactions?.[k] ?? { buys: 0, sells: 0, buyers: 0, sellers: 0 };
@@ -342,4 +345,25 @@ export async function marketMood(): Promise<MarketMood> {
   const v = { solChange24h: sol?.solana?.usd_24h_change ?? null, marketChange24h: global?.data?.market_cap_change_percentage_24h_usd ?? null };
   if (v.solChange24h !== null || v.marketChange24h !== null) moodCache = { at: Date.now(), v };
   return v;
+}
+
+export type CategoryMove = { id: string; name: string; marketCapUsd: number; change24hPct: number | null };
+let catCache: { at: number; v: CategoryMove[] } | null = null;
+
+/** Every CoinGecko category with its 24h market-cap change, cached for 30 minutes. */
+export async function categoryMoves(): Promise<CategoryMove[]> {
+  if (catCache && Date.now() - catCache.at < 1_800_000) return catCache.v;
+  const r = await cg<{ id: string; name: string; market_cap: number | null; market_cap_change_24h: number | null }[]>("/coins/categories");
+  const v = r.map((c) => ({ id: c.id, name: c.name, marketCapUsd: c.market_cap ?? 0, change24hPct: c.market_cap_change_24h ?? null }));
+  catCache = { at: Date.now(), v };
+  return v;
+}
+
+/** The token's most specific CoinGecko category (the smallest one it belongs to), with how that category moved. */
+export async function tokenCategory(mint: string): Promise<CategoryMove | null> {
+  const info = await tokenInfo(mint);
+  if (!info.coingecko_coin_id) return null;
+  const [listing, all] = await Promise.all([coinListing(info.coingecko_coin_id), categoryMoves()]);
+  const mine = all.filter((c) => listing.categories.includes(c.name) && c.marketCapUsd > 0 && c.change24hPct !== null);
+  return mine.sort((a, b) => a.marketCapUsd - b.marketCapUsd)[0] ?? null;
 }

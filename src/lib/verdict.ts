@@ -43,6 +43,8 @@ export function factSheet(t: TokenRisk, ex: Explanation | null, extra: Record<st
           marketMove: marketVerdict(ex.token24h, ex.market),
           sol24hPct: ex.market?.solChange24h ?? null,
           allCrypto24hPct: ex.market?.marketChange24h ?? null,
+          category: ex.category ? { name: ex.category.name, change24hPct: ex.category.change24hPct } : null,
+          newPoolsLast24h: (ex.newPools ?? []).map((p) => ({ name: p.name, dex: p.dex, ageHours: Math.round(p.ageHours), liquidityUsd: Math.round(p.reserveUsd) })),
         }
       : null,
     ...extra,

@@ -4,7 +4,7 @@
 // Every claim links to its transaction; nothing is inferred beyond the data.
 
 import "server-only";
-import { marketMood, poolTrades, type MarketMood, type PoolTrade } from "./coingecko";
+import { marketMood, poolTrades, tokenCategory, tokenPools, type CategoryMove, type MarketMood, type PoolTrade } from "./coingecko";
 import type { TokenRisk } from "./types";
 
 const usd = (n: number) => (n >= 1000 ? `$${Math.round(n).toLocaleString("en-US")}` : `$${n.toFixed(0)}`);
@@ -19,6 +19,8 @@ export type Explanation = {
   top: { wallet: string; who: string | null; soldUsd: number; txs: string[] }[];
   token24h: number | null; // the token's own 24h change on its main pool
   market: MarketMood | null; // SOL and the whole crypto market over the same 24h
+  category?: CategoryMove | null; // the token's own CoinGecko category over 24h (e.g. "Solana Meme")
+  newPools?: { address: string; name: string; dex: string; ageHours: number; reserveUsd: number }[]; // pools opened in the last 24h
 };
 
 /** Is the token moving with the market, or on its own? Null when we can't tell. */
@@ -33,7 +35,17 @@ export function marketVerdict(token24h: number | null, market: MarketMood | null
 export async function explainMove(t: TokenRisk, hours = 2): Promise<Explanation | null> {
   const pool = t.facts.mainPool?.address;
   if (!pool) return null;
-  const [trades, market] = await Promise.all([poolTrades(pool, t.mint, 20), marketMood().catch(() => null)]) as [PoolTrade[], MarketMood | null];
+  const [trades, market, category, pools] = await Promise.all([
+    poolTrades(pool, t.mint, 20),
+    marketMood().catch(() => null),
+    tokenCategory(t.mint).catch(() => null),
+    tokenPools(t.mint).catch(() => []),
+  ]);
+  const newPools = pools
+    // Only pools where this token is the one being traded ("FIONA / SOL", not "OTHER / FIONA"), with real money in them.
+    .filter((p) => p.createdAt && Date.now() - Date.parse(p.createdAt) < 24 * 3600_000 && p.reserveUsd >= 5000 && p.name.toUpperCase().startsWith(`${t.symbol.toUpperCase()} /`))
+    .map((p) => ({ address: p.address, name: p.name, dex: p.dex, ageHours: (Date.now() - Date.parse(p.createdAt!)) / 3600_000, reserveUsd: p.reserveUsd }))
+    .slice(0, 3);
   const since = Date.now() - hours * 3600_000;
   const recent = trades.filter((x) => Date.parse(x.at) >= since);
   if (!recent.length) return null; // note: market context alone isn't worth a message
@@ -59,7 +71,7 @@ export async function explainMove(t: TokenRisk, hours = 2): Promise<Explanation 
     .sort((a, b) => b[1].soldUsd - a[1].soldUsd)
     .slice(0, 3)
     .map(([wallet, s]) => ({ wallet, who: wallet === t.facts.creator ? "the creator" : holders.get(wallet) ?? null, soldUsd: s.soldUsd, txs: s.txs.slice(0, 2) }));
-  return { windowHours: hours, soldUsd, boughtUsd, sellers: bySeller.size, buyers: buyers.size, top, token24h: t.facts.priceChange?.h24 ?? null, market };
+  return { windowHours: hours, soldUsd, boughtUsd, sellers: bySeller.size, buyers: buyers.size, top, token24h: t.facts.priceChange?.h24 ?? null, market, category, newPools };
 }
 
 /** Telegram HTML lines for an explanation. */
@@ -77,6 +89,10 @@ export function explanationLines(e: Explanation): string[] {
   }
   const ml = marketLine(e);
   if (ml) lines.push(ml);
+  if (e.category?.change24hPct !== null && e.category?.change24hPct !== undefined)
+    lines.push(`🏷 <b>Its category</b> (${e.category.name}, CoinGecko): ${sp(e.category.change24hPct)} in 24h.`);
+  for (const p of e.newPools ?? [])
+    lines.push(`🆕 <b>New pool</b>: ${p.name} on ${p.dex || "a DEX"}, opened ${p.ageHours < 1 ? "under an hour" : `${Math.round(p.ageHours)}h`} ago with ${usd(p.reserveUsd)} liquidity · <a href="https://www.geckoterminal.com/solana/pools/${p.address}">pool</a>`);
   return lines;
 }
 
