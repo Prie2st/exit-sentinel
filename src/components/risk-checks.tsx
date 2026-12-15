@@ -8,37 +8,37 @@ const checks = [
     label: "Creator sales",
     title: "Is the creator selling?",
     text: "We follow the wallet that launched the token. When the creator sells, you can open the transactions and see how much they sold and when.",
-    rule: "At least $500 sold in 72 hours",
+    rule: "We flag sales totaling $500 or more in 72 hours.",
   },
   {
     label: "Holders",
     title: "Are holders leaving?",
     text: "We compare today’s holder count with yesterday’s. A decline tells you fewer wallets hold the token, even if the price hasn’t moved yet.",
-    rule: "Holder count down 2% or more in 24 hours",
+    rule: "We flag a drop of 2% or more in 24 hours.",
   },
   {
     label: "Liquidity",
     title: "Can liquidity disappear?",
     text: "We check how much liquidity is locked in the main trading pool. If the people who funded it can withdraw their share, you may struggle to find a buyer.",
-    rule: "Under 50% locked in a pool less than 30 days old",
+    rule: "We flag pools under 30 days old with less than 50% locked.",
   },
   {
     label: "Supply",
     title: "Who controls the supply?",
     text: "We add up the shares held by the ten largest wallets, excluding known liquidity pools. When a few wallets hold most of the tokens, a single sale can move the price.",
-    rule: "Top 10 wallets own at least 50% of supply",
+    rule: "We flag the token if those wallets own at least 50% of the supply.",
   },
   {
     label: "Sell pressure",
     title: "Are sellers taking over?",
     text: "We count the wallets buying and selling in the main pool over the past hour. We also look for sharp price drops that can make an exit more expensive.",
-    rule: "At least 10 sellers and twice as many sellers as buyers",
+    rule: "We flag at least 10 sellers when they outnumber buyers two to one or more.",
   },
   {
     label: "Exit risk",
     title: "Can you sell your tokens?",
     text: "We compare your position with available liquidity and check for frozen accounts and transfer restrictions. Before you sign an exit, we simulate the sale on Solana.",
-    rule: "Position reaches 2% of one side of all pools combined",
+    rule: "We flag positions worth at least 2% of one side of all pools combined.",
   },
 ];
 
@@ -49,7 +49,7 @@ export function RiskChecks() {
   return (
     <section id="how" aria-labelledby="checks-title" data-paused={paused}>
       <div className="checks-heading">
-        <h2 id="checks-title">What we check<span>.</span></h2>
+        <h2 id="checks-title">What we check <br />for every token <span className="whitespace-nowrap">you hold</span></h2>
         <button className="motion-control" onClick={() => pause(!paused)}
           aria-label={paused ? "Play illustrations" : "Pause illustrations"}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden>
@@ -84,22 +84,25 @@ export function RiskChecks() {
           {i === selected && (
             <div className="check-layout">
               <div className="check-text">
-                <span className="check-index">Signal 0{i + 1} / 06</span>
                 <h3>{check.title}</h3>
                 <p>{check.text}</p>
                 <div className="check-rule">
-                  <span>When we flag it</span>
                   {check.rule}
                 </div>
               </div>
-              <SignalArt index={i} />
+              <SignalArt index={i} paused={paused} />
             </div>
           )}
         </div>
       ))}
       <div className="check-note">
         <p>Based on CoinGecko and Solana data. Risk signals can’t predict future prices.</p>
-        <a href="#scan" onClick={() => document.getElementById("wallet")?.focus({ preventScroll: true })}>Scan a wallet <span aria-hidden>↑</span></a>
+        <a href="#scan" onClick={event => {
+          event.preventDefault();
+          window.history.replaceState(null, "", "#scan");
+          document.getElementById("wallet")?.focus({ preventScroll: true });
+          document.getElementById("scan")?.scrollIntoView();
+        }}>Scan a wallet <span aria-hidden>↑</span></a>
       </div>
     </section>
   );

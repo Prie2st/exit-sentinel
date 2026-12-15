@@ -1,5 +1,6 @@
 "use client";
 
+import { SignalArt } from "./signal-art";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -19,7 +20,7 @@ export function SiteHeader({ active, onConnected }: {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   return (
-    <header className="masthead" onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
+    <header id="top" className="masthead" onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>
       <Link href="/" aria-label="Exit Sentinel home" className="brand">
         <Mark />Exit Sentinel
       </Link>
@@ -49,24 +50,39 @@ export function SiteHeader({ active, onConnected }: {
 export function SiteFooter() {
   return (
     <footer className="site-footer">
-      <div className="footer-links">
-        <Link className="brand" href="/" aria-label="Exit Sentinel home"><Mark />Exit Sentinel</Link>
-        <nav aria-label="Footer">
-          <Link href="/#how">What we check</Link>
-          <Link href="/token">Check token</Link>
-          <Link href="/alerts">Alerts</Link>
-          <Link href="/activity">Activity</Link>
-          <a href={`https://t.me/${BOT}`} target="_blank" rel="noreferrer">Telegram ↗</a>
-        </nav>
-      </div>
-      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-2 px-4 py-8 text-[12px] leading-4 text-ink-subtle sm:flex-row sm:items-center sm:justify-between sm:px-6">
-        <p>
-          <a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer" className="text-ink hover:text-ink-strong hover:underline">
-            Data by CoinGecko API
-          </a>{" "}
-          · Swaps by Jupiter
-        </p>
-        <p>Built for the Long Tail hackathon on Solana. For information only.</p>
+      <div className="footer-wrap">
+        <div className="footer-top">
+          <div className="footer-about">
+            <Link className="brand" href="/" aria-label="Exit Sentinel home"><Mark />Exit Sentinel</Link>
+            <p>Token risk checks and Telegram alerts for your Solana wallet.</p>
+            <a href={`https://t.me/${BOT}`} target="_blank" rel="noreferrer" className="footer-bot">
+              <TelegramIcon /> Open in Telegram
+            </a>
+          </div>
+          <nav aria-label="Wallet tools">
+            <h2>Wallet tools</h2>
+            <Link href="/#scan">Scan wallet</Link>
+            <Link href="/token">Check token</Link>
+            <Link href="/cleanup">Cleanup</Link>
+          </nav>
+          <nav aria-label="Monitoring">
+            <h2>Monitoring</h2>
+            <Link href="/#how">What we check</Link>
+            <Link href="/alerts">Set up alerts</Link>
+            <Link href="/activity">Activity log</Link>
+          </nav>
+          <a href="#top" className="to-top" aria-label="Back to top">
+            <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.7" fill="none" aria-hidden>
+              <path d="M12 21V3m-8 8 8-8 8 8" />
+            </svg>
+          </a>
+        </div>
+        <SignalArt />
+        <div className="footer-bottom">
+          <p>© {new Date().getFullYear()} Exit Sentinel</p>
+          <p><a href="https://www.coingecko.com/en/api" target="_blank" rel="noreferrer">Data by CoinGecko</a> · <a href="https://jup.ag/" target="_blank" rel="noreferrer">Swaps by Jupiter</a></p>
+          <p>For information only.</p>
+        </div>
       </div>
     </footer>
   );
