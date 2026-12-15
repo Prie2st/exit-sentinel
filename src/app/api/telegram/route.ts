@@ -18,6 +18,7 @@ import { esc, send, tg, typing } from "@/lib/telegram";
 import { baselineHoldings, diff, summaryMessage, verdictLine } from "@/lib/alerts";
 import { geminiConfigured } from "@/lib/gemini";
 import { agentVerdict, askAboutToken } from "@/lib/verdict";
+import { memoHtml, writeMemo } from "@/lib/memo";
 import { CHECK_PROMPT, HELP, historyLines, settingsMenu, short, tokenReport, walletReport, WALLET_PROMPT, welcomeMenu } from "@/lib/bot-messages";
 import { tokenProfile } from "@/lib/token-profile";
 import { explainMove, explanationLines } from "@/lib/explain";
@@ -163,12 +164,31 @@ async function tokenMessage(chat: string, address: string) {
   lines.splice(2, 0, verdictLine(verdict));
   const watching = tw.mints.includes(address);
   buttons.unshift([watching ? { text: "👁 Stop watching this token", callback_data: `x:${address}` } : { text: "👁 Watch this token", callback_data: `t:${address}` }]);
-  if (geminiConfigured()) buttons.splice(1, 0, [{ text: "🤖 Ask Outpost about it", callback_data: `a:${address}` }]);
+  buttons.splice(1, 0, [{ text: "📝 Due-diligence memo", callback_data: `d:${address}` }]);
+  if (geminiConfigured()) buttons.splice(2, 0, [{ text: "🤖 Ask Outpost about it", callback_data: `a:${address}` }]);
   await setJson(`last:${chat}`, address, 24 * 3600).catch(() => {}); // the token free-text questions are about
   return send(chat, lines.join("\n"), buttons);
 }
 
 const stripTags = (s: string) => s.replace(/<[^>]+>/g, "");
+
+/** Due-diligence memo, split into messages under Telegram's 4,096-character limit. */
+async function memoMessage(chat: string, mint: string) {
+  await send(chat, "📝 Writing a due-diligence memo: price history, liquidity, holders, security and same-category peers, every figure linked to its source. About 30 seconds…");
+  await typing(chat);
+  const html = memoHtml(await writeMemo(mint), esc);
+  const parts: string[] = [];
+  let cur = "";
+  for (const block of html.split("\n\n")) {
+    if (cur && cur.length + block.length + 2 > 3900) {
+      parts.push(cur);
+      cur = block;
+    } else cur = cur ? `${cur}\n\n${block}` : block;
+  }
+  if (cur) parts.push(cur);
+  for (const [i, part] of parts.entries())
+    await send(chat, part, i === parts.length - 1 && APP_URL ? [[{ text: "🌐 Open the full report", url: `${APP_URL}/token?mint=${mint}` }]] : undefined);
+}
 
 /** "Ask Outpost": answer a free-text question about the last token checked in this chat. */
 async function askMessage(chat: string, question: string) {
@@ -231,7 +251,7 @@ async function onCallback(q: NonNullable<Update["callback_query"]>) {
     if (chat) await onMenu(chat, kind, wallet ?? "");
     return;
   }
-  await tg("answerCallbackQuery", { callback_query_id: q.id, text: kind === "w" || kind === "t" ? "Setting up alerts…" : kind === "r" || kind === "k" ? "Checking…" : undefined }).catch(() => {});
+  await tg("answerCallbackQuery", { callback_query_id: q.id, text: kind === "w" || kind === "t" ? "Setting up alerts…" : kind === "r" || kind === "k" ? "Checking…" : kind === "d" ? "Writing the memo…" : undefined }).catch(() => {});
   if (!chat || !BASE58.test(wallet ?? "")) return;
   if (kind === "w") await watch(chat, wallet);
   else if (kind === "u") await unwatch(chat, wallet);
@@ -239,6 +259,7 @@ async function onCallback(q: NonNullable<Update["callback_query"]>) {
   else if (kind === "t") await watchToken(chat, wallet);
   else if (kind === "x") await unwatchToken(chat, wallet);
   else if (kind === "k") await tokenMessage(chat, wallet);
+  else if (kind === "d") await memoMessage(chat, wallet);
   else if (kind === "a") {
     await setJson(`last:${chat}`, wallet, 24 * 3600);
     await send(chat, "🤖 Ask me anything about this token. For example:\n• <i>Is it safe to put $200 in?</i>\n• <i>Who is selling, and why is it falling?</i>\n• <i>What would make you tell me to get out?</i>");
@@ -311,6 +332,12 @@ async function onMessage(chat: string, text: string) {
     await del(`tseen:${chat}`);
     await srem("subs", chat);
     return send(chat, "Alerts stopped. Paste a wallet address any time to start again.");
+  }
+  if (command === "/memo") {
+    const arg = text.split(/\s+/)[1] ?? "";
+    const mint = BASE58.test(arg) ? arg : await getJson<string>(`last:${chat}`);
+    if (!mint) return send(chat, "📝 Send <code>/memo &lt;token address&gt;</code>, or paste a token first and tap 📝 Due-diligence memo.");
+    return memoMessage(chat, mint);
   }
   if (command === "/ask") {
     const q = text.replace(/^\/ask(@\w+)?\s*/i, "");

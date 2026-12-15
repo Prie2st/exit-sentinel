@@ -4,7 +4,7 @@
 // Every claim links to its transaction; nothing is inferred beyond the data.
 
 import "server-only";
-import { marketMood, poolTrades, tokenCategory, tokenPools, type CategoryMove, type MarketMood, type PoolTrade } from "./coingecko";
+import { marketMood, poolTrades, tokenCategory, tokenPools, type CategoryMove, type MarketMood } from "./coingecko";
 import type { TokenRisk } from "./types";
 
 const usd = (n: number) => (n >= 1000 ? `$${Math.round(n).toLocaleString("en-US")}` : `$${n.toFixed(0)}`);

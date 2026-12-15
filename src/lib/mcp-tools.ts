@@ -6,6 +6,7 @@ import { explainMove } from "./explain";
 import { priceCheck } from "./price-check";
 import { scanToken } from "./risk";
 import { agentVerdict } from "./verdict";
+import { writeMemo } from "./memo";
 
 export type McpTool = {
   name: string;
@@ -57,5 +58,16 @@ export const TOOLS: McpTool[] = [
         report: `https://getoutpost.vercel.app/token?mint=${t.mint}`,
       };
     },
+  },
+  {
+    name: "token_memo",
+    description:
+      "Due-diligence memo on one Solana token: price history, liquidity and exit size, holder concentration, security flags and same-category peers from CoinGecko. Every figure is a numbered fact with a source link; the memo text cites them as [F3]. Takes up to 40 seconds.",
+    inputSchema: {
+      type: "object",
+      properties: { mint: { type: "string", description: "The token's Solana mint address." } },
+      required: ["mint"],
+    },
+    run: (a) => writeMemo(str(a.mint)),
   },
 ];

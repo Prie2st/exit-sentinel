@@ -12,7 +12,7 @@ type Part = { text?: string };
 type GenResponse = { candidates?: { content?: { parts?: Part[] } }[]; error?: { message?: string } };
 
 // Second free model, tried once when the first is overloaded (503), rate-limited (429) or too slow.
-const BACKUP = process.env.GEMINI_BACKUP_MODEL || "gemini-flash-lite-latest";
+const BACKUP = process.env.GEMINI_BACKUP_MODEL || "gemini-3.1-flash-lite";
 
 type Opts = { system: string; prompt: string; json?: boolean; maxTokens?: number; timeoutMs?: number };
 

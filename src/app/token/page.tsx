@@ -195,6 +195,104 @@ function AgentVerdict({ mint }: { mint: string }) {
   );
 }
 
+type MemoFact = { id: string; text: string; source: { label: string; href: string } };
+type Memo = { summary: string; sections: { title: string; body: string }[]; facts: MemoFact[]; by: "ai" | "template"; writtenAt: string };
+
+/** Text with [F3] citations turned into numbered links to the data. */
+function Cited({ text, facts }: { text: string; facts: MemoFact[] }) {
+  const index = new Map(facts.map((f, i) => [f.id, { n: i + 1, f }]));
+  return (
+    <>
+      {text.split(/(\[F\d+\])/g).map((part, i) => {
+        const hit = /^\[(F\d+)\]$/.exec(part);
+        const c = hit ? index.get(hit[1]) : undefined;
+        if (!hit) return <span key={i}>{part}</span>;
+        if (!c) return null;
+        return (
+          <sup key={i}>
+            <a href={c.f.source.href} target="_blank" rel="noreferrer" title={`${c.f.text} (${c.f.source.label})`} className="text-primary hover:underline">
+              [{c.n}]
+            </a>
+          </sup>
+        );
+      })}
+    </>
+  );
+}
+
+/** Due-diligence memo: written on request, every figure linked to its source. */
+function MemoPanel({ mint }: { mint: string }) {
+  const [memo, setMemo] = useState<Memo | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const write = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const r = await (await fetch(`/api/memo?mint=${mint}`)).json();
+      if (r.error) throw new Error(r.error);
+      setMemo(r);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't write the memo.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="report-panel mt-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-[15px] font-semibold text-ink-strong">Due-diligence memo</h3>
+          <p className="mt-0.5 text-[13px] text-ink-subtle">Price history, liquidity, holders, security and same-category peers. Every figure links to its data.</p>
+        </div>
+        {!memo && (
+          <button onClick={write} disabled={busy} className="inline-flex h-9 items-center gap-2 rounded-control bg-inverse px-3 text-[13px] font-medium text-on-inverse hover:bg-inverse-hover disabled:opacity-60">
+            {busy ? (
+              <>
+                <Spinner /> Writing… (about 30 s)
+              </>
+            ) : (
+              "Write the memo"
+            )}
+          </button>
+        )}
+      </div>
+      {err && <p className="mt-3 text-[13px] text-danger">{err}</p>}
+      {memo && (
+        <div className="mt-4 space-y-4 text-[14px] leading-6 text-ink">
+          <p className="font-medium text-ink-strong">
+            <Cited text={memo.summary} facts={memo.facts} />
+          </p>
+          {memo.sections.map((s) => (
+            <div key={s.title}>
+              <h4 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-subtle">{s.title}</h4>
+              <p className="mt-1">
+                <Cited text={s.body} facts={memo.facts} />
+              </p>
+            </div>
+          ))}
+          <details className="text-[12px] text-ink-subtle">
+            <summary className="cursor-pointer">Sources ({memo.facts.length})</summary>
+            <ol className="mt-2 list-decimal space-y-1 pl-5">
+              {memo.facts.map((f) => (
+                <li key={f.id}>
+                  {f.text} ·{" "}
+                  <a href={f.source.href} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                    {f.source.label}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </details>
+          <p className="text-[12px] text-ink-subtle">
+            {memo.by === "ai" ? "Written by Outpost's agent (Gemini) from the sourced facts only." : "Assembled from the sourced facts."} Data by CoinGecko API. Not financial advice.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
   const facts = keyFacts(p);
   const rest = p.risk.signals;
@@ -222,6 +320,7 @@ function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
       {bot && <p className="mt-2 text-[12px] text-ink-subtle">You don&apos;t need to hold it: you&apos;ll get a message if the creator sells, liquidity is pulled, holders leave or it drops.</p>}
 
       <AgentVerdict mint={p.mint} />
+      <MemoPanel mint={p.mint} />
 
       {/* Before you buy */}
       <div className="report-panel mt-6">
