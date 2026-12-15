@@ -12,6 +12,9 @@ import { getJson, setJson } from "./store";
 import { tokenProfile, type TokenProfile } from "./token-profile";
 import { agentVerdict, ACTION_LABEL, type Verdict } from "./verdict";
 
+/** "[F1, F2]" or "[F1,F2]" → "[F1][F2]", so every citation can become its own link. */
+export const splitCitations = (s: string) => s.replace(/\[(F\d+(?:\s*,\s*F\d+)+)\]/g, (_, list: string) => list.split(/\s*,\s*/).map((x) => `[${x}]`).join(""));
+
 export type Fact = { id: string; text: string; source: { label: string; href: string } };
 export type Peer = { id: string; name: string; symbol: string; marketCapUsd: number | null; change24hPct: number | null; change7dPct: number | null };
 export type Memo = {
@@ -133,7 +136,7 @@ export async function writeMemo(mint: string): Promise<Memo> {
       const j = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")) as { summary?: string; sections?: { title?: string; body?: string }[] };
       const ids = new Set(facts.map((f) => f.id));
       // Drop citations to facts that don't exist.
-      const clean = (s: string) => s.replace(/\[(F\d+)\]/g, (m, id) => (ids.has(id) ? m : "")).trim();
+      const clean = (s: string) => splitCitations(s).replace(/\[(F\d+)\]/g, (m, id) => (ids.has(id) ? m : "")).trim();
       const sections = (j.sections ?? []).filter((s) => s.title && s.body).map((s) => ({ title: s.title!, body: clean(s.body!) }));
       if (j.summary && sections.length) {
         body = { summary: clean(j.summary), sections };
@@ -151,7 +154,7 @@ export async function writeMemo(mint: string): Promise<Memo> {
 /** Telegram HTML: citations become numbered links to the data. */
 export function memoHtml(m: Memo, esc: (s: string) => string): string {
   const byId = new Map(m.facts.map((f, i) => [f.id, { n: i + 1, href: f.source.href }]));
-  const cite = (s: string) => esc(s).replace(/\[(F\d+)\]/g, (_, id) => (byId.has(id) ? `<a href="${byId.get(id)!.href}">[${byId.get(id)!.n}]</a>` : ""));
+  const cite = (s: string) => esc(splitCitations(s)).replace(/\[(F\d+)\]/g, (_, id) => (byId.has(id) ? `<a href="${byId.get(id)!.href}">[${byId.get(id)!.n}]</a>` : ""));
   return [
     `📝 <b>Due diligence: ${esc(m.name)} (${esc(m.symbol)})</b>`,
     `🧭 <b>Outpost: ${ACTION_LABEL[m.verdict.action]}</b> · ${esc(m.verdict.reason)}`,

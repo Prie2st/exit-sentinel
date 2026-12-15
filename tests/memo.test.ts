@@ -1,7 +1,7 @@
 // The memo's citations: every [F#] becomes a numbered link to the data behind it.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { memoHtml, type Memo } from "../src/lib/memo";
+import { memoHtml, splitCitations, type Memo } from "../src/lib/memo";
 
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const memo: Memo = {
@@ -31,4 +31,9 @@ describe("memoHtml", () => {
   it("drops citations to facts that don't exist", () => assert.ok(!html.includes("[F9]") && !html.includes("[9]")));
   it("escapes text written by the model", () => assert.ok(html.includes("&lt;b&gt;not html&lt;/b&gt;")));
   it("starts with the agent's call", () => assert.ok(html.split("\n")[1].includes("Watch closely")));
+});
+
+describe("splitCitations", () => {
+  it("splits grouped citations so each becomes a link", () => assert.equal(splitCitations("powers [F17, F18,F19]."), "powers [F17][F18][F19]."));
+  it("leaves single citations alone", () => assert.equal(splitCitations("price [F1]"), "price [F1]"));
 });

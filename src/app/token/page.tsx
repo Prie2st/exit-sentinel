@@ -203,7 +203,7 @@ function Cited({ text, facts }: { text: string; facts: MemoFact[] }) {
   const index = new Map(facts.map((f, i) => [f.id, { n: i + 1, f }]));
   return (
     <>
-      {text.split(/(\[F\d+\])/g).map((part, i) => {
+      {text.replace(/\[(F\d+(?:\s*,\s*F\d+)+)\]/g, (_, list: string) => list.split(/\s*,\s*/).map((x) => `[${x}]`).join("")).split(/(\[F\d+\])/g).map((part, i) => {
         const hit = /^\[(F\d+)\]$/.exec(part);
         const c = hit ? index.get(hit[1]) : undefined;
         if (!hit) return <span key={i}>{part}</span>;
