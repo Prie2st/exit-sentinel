@@ -145,7 +145,7 @@ export function radarScreen(all: RadarItem[], page: number, f: RadarFilter, at: 
     const ageH = i.pool.createdAt ? Math.max(0, (Date.now() - Date.parse(i.pool.createdAt)) / hour) : null;
     lines.push(
       "",
-      `<b>${n}. ${esc(i.symbol)}</b>${ageH !== null ? ` · ${ageH < 1 ? "<1" : Math.round(ageH)}h old` : ""}`,
+      `<b>${n}. ${esc(i.symbol)}</b>${ageH !== null ? ` · ${ageH < 1 ? "&lt;1" : Math.round(ageH)}h old` : ""}`,
       `📏 Measured: liquidity ${usd(i.pool.reserveUsd)} · 24h volume ${usd(i.pool.volume.h24)} · 1h ${pct(i.pool.priceChange.h1)} · 24h ${pct(i.pool.priceChange.h24)}`,
       `   1h trades: ${i.pool.tx.h1.buyers} buyers / ${i.pool.tx.h1.sellers} sellers${i.sold ? ` · creator sold ${usd(i.sold)}${i.tx ? ` (<a href="${solscan(i.tx, "tx")}">tx</a>)` : ""}` : ""}`,
       i.labels.length ? `🧭 Inferred: ${i.labels.map(esc).join(" · ")}` : "🧭 Inferred: no flags from Outpost's radar rules",

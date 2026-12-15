@@ -36,6 +36,9 @@ const WALLET = "DuEVXPCXvxKb66UMzqgNom4hxxXgU38SSzvrHgTEFvVn";
 /** Every screen must fit Telegram: text ≤ 4,096 chars, callback data ≤ 64 bytes, every button does something. */
 function assertTelegramSafe(s: Screen) {
   assert.ok(s.html.length <= MAX_TEXT, `text is ${s.html.length} chars`);
+  // Telegram HTML: only these tags; any other "<" must be escaped or the whole message is rejected.
+  const stray = s.html.match(/<(?!\/?(b|i|u|s|code|pre|blockquote)>|a href="|\/a>)/);
+  assert.equal(stray, null, `unescaped "<" near: ${stray ? s.html.slice(stray.index!, stray.index! + 30) : ""}`);
   for (const b of (s.buttons ?? []).flat()) {
     assert.ok(b.url || b.callback_data, `button "${b.text}" does nothing`);
     if (b.callback_data) assert.ok(fitsCallback(b.callback_data), `callback "${b.callback_data}" is over 64 bytes`);
@@ -69,7 +72,9 @@ describe("navigation", () => {
 });
 
 describe("Market Radar", () => {
-  const items = Array.from({ length: 10 }, (_, i) => radarItem(i, i % 3 === 0 ? ["Creator sales", "Sell pressure"] : [], i === 1 ? { createdAt: new Date(Date.now() - 20 * 3600e3).toISOString() } : {}));
+  const items = Array.from({ length: 10 }, (_, i) =>
+    radarItem(i, i % 3 === 0 ? ["Creator sales", "Sell pressure"] : [], i === 1 ? { createdAt: new Date(Date.now() - 20 * 3600e3).toISOString() } : i === 2 ? { createdAt: new Date(Date.now() - 10 * 60e3).toISOString() } : {}),
+  );
   it("pages four pools at a time and clamps out-of-range pages", () => {
     assert.match(radarScreen(items, 0, "all", Date.now()).html, /page 1\/3/);
     assert.match(radarScreen(items, 99, "all", Date.now()).html, /page 3\/3/);

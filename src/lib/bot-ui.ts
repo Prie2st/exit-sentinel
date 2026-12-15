@@ -59,7 +59,15 @@ export async function show(chat: string, s: Screen, messageId?: number) {
       // Older messages (or photos) can't be edited: send a fresh one.
     }
   }
-  await tg("sendMessage", body);
+  try {
+    await tg("sendMessage", body);
+  } catch (err) {
+    // If Telegram rejects the formatting, still deliver the content as plain text.
+    if (!(err instanceof Error && /parse entities|unsupported start tag|can't find end/i.test(err.message))) throw err;
+    console.error("telegram html rejected", err.message);
+    const plain = html.replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+    await tg("sendMessage", { ...body, text: plain, parse_mode: undefined });
+  }
 }
 
 /** Send a PNG (rendered on the server) with a caption and buttons. */
