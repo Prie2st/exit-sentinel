@@ -42,6 +42,7 @@ function Exit() {
   const [risk, setRisk] = useState<TokenRisk | null>(null);
   const [connected, setConnected] = useState<Connected | null>(null);
   const [pct, setPct] = useState<25 | 50 | 100>(100);
+  const [blinkCopied, setBlinkCopied] = useState(false);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [quoting, setQuoting] = useState(false);
   const [busy, setBusy] = useState<null | "sign" | "send">(null);
@@ -241,11 +242,12 @@ function Exit() {
                           <button
                             type="button"
                             className="text-primary hover:underline"
-                            onClick={() =>
-                              window.open(`https://dial.to/?action=${encodeURIComponent(`solana-action:${window.location.origin}/api/actions/exit?mint=${mint}`)}`, "_blank", "noopener")
-                            }
+                            onClick={() => {
+                              // /exit links are Solana Actions (see /actions.json): Blink-aware wallets unfurl this link wherever it's posted.
+                              navigator.clipboard.writeText(`${window.location.origin}/exit?mint=${mint}`).then(() => setBlinkCopied(true), () => {});
+                            }}
                           >
-                            sell from any wallet with a Blink ⚡
+                            {blinkCopied ? "Blink link copied ✓" : "copy a Blink link to sell from any wallet ⚡"}
                           </button>
                           .
                         </p>
