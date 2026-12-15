@@ -27,9 +27,52 @@ export type Memo = {
   facts: Fact[];
   category: CategoryMove | null;
   peers: Peer[];
+  visual: MemoVisual;
   by: "ai" | "template";
   writtenAt: string;
 };
+
+/** Numbers for the memo's charts and tiles; each points at the fact (and so the source) behind it. */
+export type MemoVisual = {
+  tiles: { label: string; value: string; sub: string | null; tone: "good" | "warn" | "bad" | "neutral"; factId: string | null }[];
+  peak: { priceUsd: number; peakUsd: number; fromPeakPct: number; factId: string | null } | null;
+  holders: { top10: number; next10: number; next20: number; rest: number; factId: string | null } | null;
+  moves: { label: string; change24hPct: number | null; change7dPct: number | null; self: boolean; factId: string | null }[];
+  checks: { label: string; ok: boolean; factId: string | null }[];
+};
+
+/** Chart and tile data from the same profile the facts came from. */
+export function buildVisual(p: TokenProfile, facts: Fact[], category: CategoryMove | null, peers: Peer[]): MemoVisual {
+  const idOf = (re: RegExp) => facts.find((f) => re.test(f.text))?.id ?? null;
+  const m = p.market;
+  const h = p.history;
+  const tiles: MemoVisual["tiles"] = [];
+  if (m.priceUsd !== null) tiles.push({ label: "Price", value: price(m.priceUsd), sub: h.change.d1 !== null ? `${pct(h.change.d1)} 24h` : null, tone: (h.change.d1 ?? 0) <= -15 ? "bad" : (h.change.d1 ?? 0) < 0 ? "warn" : "good", factId: idOf(/^Price \$/) });
+  if (h.fromPeakPct !== null) tiles.push({ label: "From its peak", value: `${h.fromPeakPct.toFixed(0)}%`, sub: h.peak ? `peak ${price(h.peak.priceUsd)}` : null, tone: h.fromPeakPct <= -70 ? "bad" : h.fromPeakPct <= -40 ? "warn" : "good", factId: idOf(/its peak$/) });
+  if (m.liquidityUsd !== null) tiles.push({ label: "Liquidity", value: usd(m.liquidityUsd), sub: `${m.pools} pools`, tone: m.liquidityUsd < 20_000 ? "bad" : m.liquidityUsd < 100_000 ? "warn" : "good", factId: idOf(/^Liquidity/) });
+  if (m.maxPositionUsd !== null) tiles.push({ label: "Safe exit size", value: usd(m.maxPositionUsd), sub: "under 2% extra cost", tone: m.maxPositionUsd < 500 ? "bad" : m.maxPositionUsd < 2000 ? "warn" : "good", factId: idOf(/^Largest sale/) });
+  if (p.holders.count !== null) tiles.push({ label: "Holders", value: p.holders.count.toLocaleString("en-US"), sub: p.holders.change7dPct !== null ? `${pct(p.holders.change7dPct)} 7d` : null, tone: (p.holders.change7dPct ?? 0) < -3 ? "warn" : "good", factId: idOf(/holders/) });
+  if (p.about.gtScore !== null) tiles.push({ label: "Trust score", value: `${Math.round(p.about.gtScore)}/100`, sub: "GeckoTerminal", tone: p.about.gtScore < 40 ? "warn" : "good", factId: idOf(/trust score/) });
+
+  const peak = h.peak && m.priceUsd !== null && h.fromPeakPct !== null ? { priceUsd: m.priceUsd, peakUsd: h.peak.priceUsd, fromPeakPct: h.fromPeakPct, factId: idOf(/its peak$/) } : null;
+  const hs = p.holders;
+  const holders = hs.top10Pct !== null ? { top10: hs.top10Pct, next10: hs.next10Pct ?? 0, next20: hs.next20Pct ?? 0, rest: hs.restPct ?? Math.max(0, 100 - hs.top10Pct - (hs.next10Pct ?? 0) - (hs.next20Pct ?? 0)), factId: idOf(/largest wallets/) } : null;
+
+  const moves: MemoVisual["moves"] = [{ label: p.symbol, change24hPct: h.change.d1, change7dPct: h.change.d7, self: true, factId: idOf(/^Price change 24h/) }];
+  if (category?.change24hPct !== null && category) moves.push({ label: category.name, change24hPct: category.change24hPct, change7dPct: null, self: false, factId: idOf(/^Category/) });
+  for (const q of peers) moves.push({ label: q.symbol, change24hPct: q.change24hPct, change7dPct: q.change7dPct, self: false, factId: facts.find((f) => f.text.startsWith(`Peer ${q.name} (`))?.id ?? null });
+
+  const has = (id: string) => p.risk.signals.some((s) => s.id === id);
+  const checks: MemoVisual["checks"] = [
+    { label: "Can be sold", ok: !has("honeypot") && !has("non-transferable") && !has("paused"), factId: null },
+    { label: "No freeze power", ok: !has("freeze"), factId: null },
+    { label: "No mint power", ok: !has("mint"), factId: null },
+    { label: "Nobody can take tokens", ok: !has("permanent-delegate"), factId: null },
+    { label: "Creator not selling", ok: !has("creator-selling"), factId: idOf(/creator holds/) },
+    { label: "Liquidity locked", ok: (p.risk.facts.lockedLiquidityPct ?? 0) >= 50, factId: idOf(/main pool's liquidity is locked/) },
+  ].map((c) => ({ ...c, factId: c.factId ?? idOf(new RegExp(c.label.split(" ").pop()!, "i")) ?? idOf(/^(Warning|No warning)/) }));
+  return { tiles, peak, holders, moves, checks };
+}
 
 const usd = (n: number) => (n >= 1e9 ? `$${(n / 1e9).toFixed(2)}B` : n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M` : n >= 1e3 ? `$${(n / 1e3).toFixed(1)}k` : `$${n.toFixed(2)}`);
 const price = (n: number) => (n >= 1 ? `$${n.toFixed(2)}` : n >= 0.01 ? `$${n.toFixed(4)}` : `$${n.toPrecision(3)}`);
@@ -113,7 +156,7 @@ function templateMemo(facts: Fact[]): { summary: string; sections: { title: stri
 
 /** Write (or return the cached) memo for a token. Cached for 30 minutes. */
 export async function writeMemo(mint: string): Promise<Memo> {
-  const cached = await getJson<Memo>(`memo:${mint}`).catch(() => null);
+  const cached = await getJson<Memo>(`memo2:${mint}`).catch(() => null);
   if (cached) return cached;
   const p = await tokenProfile(mint);
   const category = await tokenCategory(mint).catch(() => null);
@@ -146,8 +189,8 @@ export async function writeMemo(mint: string): Promise<Memo> {
       console.error("gemini memo failed", err instanceof Error ? err.message : err);
     }
   }
-  const memo: Memo = { mint, symbol: p.symbol, name: p.name, verdict, ...body, facts, category, peers, by, writtenAt: new Date().toISOString() };
-  await setJson(`memo:${mint}`, memo, 30 * 60).catch(() => {});
+  const memo: Memo = { mint, symbol: p.symbol, name: p.name, verdict, ...body, facts, category, peers, visual: buildVisual(p, facts, category, peers), by, writtenAt: new Date().toISOString() };
+  await setJson(`memo2:${mint}`, memo, 30 * 60).catch(() => {});
   return memo;
 }
 

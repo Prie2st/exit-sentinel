@@ -10,6 +10,7 @@ import { LevelBadge, LEVEL, shortAddr, signedPct, SiteFooter, SiteHeader, Spinne
 import type { TokenProfile } from "@/lib/token-profile";
 import { SEVERITY_RANK } from "@/lib/types";
 import { multipleText } from "@/lib/sizing";
+import { MemoView, type MemoData } from "@/components/memo-view";
 
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const EXAMPLES = [
@@ -195,34 +196,9 @@ function AgentVerdict({ mint }: { mint: string }) {
   );
 }
 
-type MemoFact = { id: string; text: string; source: { label: string; href: string } };
-type Memo = { summary: string; sections: { title: string; body: string }[]; facts: MemoFact[]; by: "ai" | "template"; writtenAt: string };
-
-/** Text with [F3] citations turned into numbered links to the data. */
-function Cited({ text, facts }: { text: string; facts: MemoFact[] }) {
-  const index = new Map(facts.map((f, i) => [f.id, { n: i + 1, f }]));
-  return (
-    <>
-      {text.replace(/\[(F\d+(?:\s*,\s*F\d+)+)\]/g, (_, list: string) => list.split(/\s*,\s*/).map((x) => `[${x}]`).join("")).split(/(\[F\d+\])/g).map((part, i) => {
-        const hit = /^\[(F\d+)\]$/.exec(part);
-        const c = hit ? index.get(hit[1]) : undefined;
-        if (!hit) return <span key={i}>{part}</span>;
-        if (!c) return null;
-        return (
-          <sup key={i}>
-            <a href={c.f.source.href} target="_blank" rel="noreferrer" title={`${c.f.text} (${c.f.source.label})`} className="text-primary hover:underline">
-              [{c.n}]
-            </a>
-          </sup>
-        );
-      })}
-    </>
-  );
-}
-
 /** Due-diligence memo: written on request, every figure linked to its source. */
 function MemoPanel({ mint }: { mint: string }) {
-  const [memo, setMemo] = useState<Memo | null>(null);
+  const [memo, setMemo] = useState<MemoData | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const write = async () => {
@@ -258,37 +234,7 @@ function MemoPanel({ mint }: { mint: string }) {
         )}
       </div>
       {err && <p className="mt-3 text-[13px] text-danger">{err}</p>}
-      {memo && (
-        <div className="mt-4 space-y-4 text-[14px] leading-6 text-ink">
-          <p className="font-medium text-ink-strong">
-            <Cited text={memo.summary} facts={memo.facts} />
-          </p>
-          {memo.sections.map((s) => (
-            <div key={s.title}>
-              <h4 className="text-[13px] font-semibold uppercase tracking-[0.06em] text-ink-subtle">{s.title}</h4>
-              <p className="mt-1">
-                <Cited text={s.body} facts={memo.facts} />
-              </p>
-            </div>
-          ))}
-          <details className="text-[12px] text-ink-subtle">
-            <summary className="cursor-pointer">Sources ({memo.facts.length})</summary>
-            <ol className="mt-2 list-decimal space-y-1 pl-5">
-              {memo.facts.map((f) => (
-                <li key={f.id}>
-                  {f.text} ·{" "}
-                  <a href={f.source.href} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-                    {f.source.label}
-                  </a>
-                </li>
-              ))}
-            </ol>
-          </details>
-          <p className="text-[12px] text-ink-subtle">
-            {memo.by === "ai" ? "Written by Outpost's agent (Gemini) from the sourced facts only." : "Assembled from the sourced facts."} Data by CoinGecko API. Not financial advice.
-          </p>
-        </div>
-      )}
+      {memo && <MemoView memo={memo} />}
     </div>
   );
 }

@@ -18,6 +18,7 @@ const memo: Memo = {
   ],
   category: null,
   peers: [],
+  visual: { tiles: [], peak: null, holders: null, moves: [], checks: [] },
   by: "ai",
   writtenAt: "2026-12-15T00:00:00Z",
 };
