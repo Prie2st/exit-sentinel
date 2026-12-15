@@ -2,6 +2,8 @@
 // every run (when, which scheduler, how many wallets, what it sent) and the
 // alerts it sent, by token and type only. No wallets or chats are ever shown.
 
+import Link from "next/link";
+import { ToolIntro, Metric } from "@/components/tools";
 import type { Metadata } from "next";
 import { SiteFooter, SiteHeader } from "@/components/ui";
 import { listJson, scard, storeConfigured, type EventLog, type RunLog } from "@/lib/store";
@@ -54,30 +56,30 @@ export default async function ActivityPage() {
   return (
     <>
       <SiteHeader active="activity" />
-      <main className="mx-auto w-full max-w-[1120px] px-4 sm:px-6">
-        <section className="pt-12 sm:pt-16">
-          <h1 className="text-[32px] font-semibold leading-tight tracking-[-0.02em] text-ink-strong sm:text-[40px]">The watcher&apos;s log</h1>
-          <p className="mt-3 max-w-[640px] text-[15px] leading-6 text-ink-subtle">
-            Exit Sentinel checks every watched wallet on its own, every 10 minutes. Each run is recorded here: when it ran, what triggered it and what it sent.
-            Wallets and chats are never shown.
-          </p>
-        </section>
-
+      <main className="workspace activity">
+        <ToolIntro tool="activity" title={<>Watcher <br />activity</>}
+          description="Every 10 minutes, Exit Sentinel checks watched wallets. See when each check ran and what it sent. Wallet addresses and chats stay private."
+          compact={!error}>
+          <a className="action secondary" href="/activity">Refresh log ↻</a>
+        </ToolIntro>
         {error ? (
-          <p className="mt-8 rounded-lg bg-surface-2 px-4 py-3 text-[14px] text-ink">{error}</p>
+          <div className="unavailable" role="status">
+            <div><h2>Activity unavailable</h2><p>{error}</p></div>
+            <Link className="action" href="/">Scan a wallet →</Link>
+          </div>
         ) : (
           <>
-            <section className="mt-8 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <Stat k="Last run" v={last ? ago(last.at) : "never"} sub={last ? `via ${last.source}` : undefined} />
-              <Stat k="Runs in 24 hours" v={String(day.length)} sub="expected about 144" />
-              <Stat k="Messages sent, 24h" v={String(sent24)} sub={`to ${watchers} chat${watchers === 1 ? "" : "s"} watching`} />
-              <Stat k="Average run" v={avgMs !== null ? `${(avgMs / 1000).toFixed(1)}s` : "–"} sub="scan + on-chain checks" />
+            <section className="metrics">
+              <Metric label="Last run" value={last ? ago(last.at) : "never"} note={last ? `via ${last.source}` : undefined} />
+              <Metric label="Runs in 24 hours" value={String(day.length)} note="expected about 144" />
+              <Metric label="Messages sent, 24h" value={String(sent24)} note={`to ${watchers} chat${watchers === 1 ? "" : "s"} watching`} />
+              <Metric label="Average run" value={avgMs !== null ? `${(avgMs / 1000).toFixed(1)}s` : "–"} note="scan + on-chain checks" />
             </section>
 
-            <section className="mt-10 grid gap-8 lg:grid-cols-[1fr_1fr]">
+            <section className="report log-grid">
               <div>
                 <h2 className="text-[17px] font-semibold text-ink-strong">Recent runs</h2>
-                <div className="mt-3 overflow-hidden rounded-lg border border-hairline">
+                <div className="log-table">
                   <table className="num w-full text-[13px]">
                     <thead className="bg-surface text-left text-ink-subtle">
                       <tr>
@@ -121,7 +123,7 @@ export default async function ActivityPage() {
                 <ul className="mt-3 divide-y divide-hairline rounded-lg border border-hairline">
                   {events.slice(0, 25).map((e, i) => (
                     <li key={e.at + i} className="flex items-start gap-3 px-3 py-2.5 text-[13px]">
-                      <span className={`mt-0.5 inline-flex h-5 shrink-0 items-center rounded-sm px-2 text-[12px] font-medium ${KIND[e.kind].cls}`}>{KIND[e.kind].label}</span>
+                      <span className={`mt-0.5 inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[12px] font-medium ${KIND[e.kind].cls}`}>{KIND[e.kind].label}</span>
                       <span className="min-w-0 flex-1 text-ink">
                         {e.token ? <b className="font-medium text-ink-strong">{e.token}</b> : null}
                         {e.token ? ": " : null}
@@ -139,15 +141,5 @@ export default async function ActivityPage() {
       </main>
       <SiteFooter />
     </>
-  );
-}
-
-function Stat({ k, v, sub }: { k: string; v: string; sub?: string }) {
-  return (
-    <div className="rounded-lg border border-hairline px-4 py-3">
-      <p className="text-[12px] text-ink-subtle">{k}</p>
-      <p className="num mt-1 text-[22px] font-semibold tracking-[-0.01em] text-ink-strong">{v}</p>
-      {sub && <p className="mt-0.5 text-[12px] text-ink-subtle">{sub}</p>}
-    </div>
   );
 }

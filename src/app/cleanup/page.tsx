@@ -3,7 +3,8 @@
 // /cleanup: revoke old token approvals and close empty token accounts (getting their SOL back),
 // in one transaction the user signs in their own wallet.
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { ToolIntro, AddressField, ToolGuide, Metric } from "@/components/tools";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ConnectButton, shortAddr, SiteFooter, SiteHeader, Spinner, usd } from "@/components/ui";
 import { signTransaction, type Connected } from "@/lib/wallet";
@@ -32,19 +33,22 @@ function Cleanup() {
   const [done, setDone] = useState<{ signature: string; text: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const request = useRef(0);
   const load = useCallback(async (w: string) => {
     if (!BASE58.test(w)) return setError("That doesn't look like a Solana wallet address.");
+    const id = ++request.current;
     setError(null);
     setLoading(true);
     setScan(null);
     try {
       const r = await (await fetch(`/api/cleanup?wallet=${w}`)).json();
+      if (id !== request.current) return;
       if (r.error) throw new Error(r.error);
       setScan(r);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
+      if (id === request.current) setError(e instanceof Error ? e.message : "Something went wrong.");
     } finally {
-      setLoading(false);
+      if (id === request.current) setLoading(false);
     }
   }, []);
 
@@ -56,6 +60,7 @@ function Cleanup() {
   }, [params, load]);
 
   const onConnected = (c: Connected) => {
+    setDone(null);
     setConnected(c);
     setWallet(c.address);
     load(c.address);
@@ -86,40 +91,22 @@ function Cleanup() {
   };
 
   const count = scan ? scan.approvals.length + scan.empty.length : 0;
-  const wrongWallet = connected && scan && connected.address !== wallet;
+  const wrongWallet = connected && scan && connected.address !== wallet.trim();
 
   return (
     <>
       <SiteHeader active="cleanup" onConnected={onConnected} />
-      <main className="mx-auto w-full max-w-[880px] px-4 sm:px-6">
-        <section className="pt-12 sm:pt-16">
-          <h1 className="text-[32px] font-semibold leading-tight tracking-[-0.02em] text-ink-strong sm:text-[40px]">Clean up your wallet</h1>
-          <p className="mt-3 max-w-[640px] text-[15px] leading-6 text-ink-subtle">
-            Two things read straight from Solana: <b className="font-medium text-ink">approvals</b> that let another address spend your tokens (a common way wallets get
-            drained), and <b className="font-medium text-ink">empty token accounts</b>, each holding about 0.002 SOL you can get back. Fix both in one transaction you sign.
-          </p>
-        </section>
-
-        <form
-          className="mt-6 flex flex-col gap-2 sm:flex-row"
-          onSubmit={(e) => {
-            e.preventDefault();
-            load(wallet.trim());
-          }}
-        >
-          <input
-            value={wallet}
-            onChange={(e) => setWallet(e.target.value)}
-            placeholder="Paste a Solana wallet address"
-            aria-label="Solana wallet"
-            className="addr h-11 w-full min-w-0 shrink-0 sm:h-10 sm:w-auto sm:flex-1 rounded-control border border-hairline-strong bg-canvas px-3 text-[14px] text-ink-strong outline-none focus:border-primary"
-          />
-          <button type="submit" className="h-11 sm:h-10 rounded-control border border-hairline-strong bg-canvas px-4 text-[14px] font-medium text-ink-strong hover:bg-surface-2">
-            Check
-          </button>
-          {!connected && <ConnectButton onConnected={onConnected} />}
-        </form>
-
+      <main className="workspace">
+        <ToolIntro tool="cleanup" title={<>Clean up <br />your wallet</>}
+          description="Find token approvals to revoke and reclaim SOL from empty accounts. Review the transaction before signing in your wallet."
+          compact={!!scan || loading}>
+          <form onSubmit={e => { e.preventDefault(); load(wallet.trim()); }}>
+            <AddressField label="Solana wallet" placeholder="Paste a Solana wallet address"
+              value={wallet} onChange={value => { setWallet(value); setScan(null); setDone(null); }}
+              action="Check wallet" busy={loading} disabled={loading || !!busy} />
+          </form>
+          <p className="tool-hint">Read-only check · No signature required</p>
+        </ToolIntro>
         {loading && (
           <p className="mt-6 flex items-center gap-2 text-[14px] text-ink-subtle">
             <Spinner /> Reading your token accounts from Solana…
@@ -127,11 +114,11 @@ function Cleanup() {
         )}
 
         {scan && !loading && (
-          <section className="mt-8">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <Stat k="Approvals to revoke" v={String(scan.approvals.length)} danger={scan.approvals.length > 0} />
-              <Stat k="Empty accounts" v={String(scan.empty.length)} />
-              <Stat k="SOL you can get back" v={sol(scan.reclaimLamports)} />
+          <section className="report cleanup-report">
+            <div className="metrics three">
+              <Metric label="Approvals to revoke" value={String(scan.approvals.length)} danger={scan.approvals.length > 0} />
+              <Metric label="Empty accounts" value={String(scan.empty.length)} />
+              <Metric label="SOL you can get back" value={sol(scan.reclaimLamports)} />
             </div>
 
             {scan.approvals.length > 0 && (
@@ -161,7 +148,7 @@ function Cleanup() {
             {scan.empty.length > 0 && (
               <>
                 <h2 className="mt-8 text-[17px] font-semibold text-ink-strong">Empty token accounts</h2>
-                <p className="mt-1 text-[13px] text-ink-subtle">Left behind after selling or receiving spam. Closing them is safe: they&apos;re recreated automatically if you get that token again.</p>
+                <p className="mt-1 text-[13px] text-ink-subtle">Left behind after selling or receiving spam. A new account can be created if you receive that token again.</p>
                 <p className="mt-3 text-[13px] leading-6 text-ink">
                   {scan.empty
                     .slice(0, 40)
@@ -176,7 +163,7 @@ function Cleanup() {
             {scan.skipped > 0 && <p className="mt-3 text-[12px] text-ink-subtle">{scan.skipped} account(s) can&apos;t be closed by you (another address controls closing, or fees are still held in them).</p>}
 
             {count > 0 && (
-              <div className="mt-8 max-w-[420px]">
+              <div className="cleanup-action">
                 {!connected ? (
                   <ConnectButton primary onConnected={onConnected} label="Connect this wallet to clean up" />
                 ) : wrongWallet ? (
@@ -217,17 +204,13 @@ function Cleanup() {
             {error}
           </p>
         )}
+        {!loading && !scan && <ToolGuide title="What you can clean up" items={[
+          ["Token approvals", "Some apps have permission to spend your tokens. Review the spender and amount before revoking approvals you no longer need."],
+          ["Empty accounts", "Each empty token account typically holds about 0.002 SOL in rent. Closing it returns that SOL to your wallet."],
+          ["Transaction review", "You can inspect any public address. To make changes, connect that wallet and review the simulated transaction before signing."],
+        ]} />}
       </main>
       <SiteFooter />
     </>
-  );
-}
-
-function Stat({ k, v, danger }: { k: string; v: string; danger?: boolean }) {
-  return (
-    <div className="rounded-lg border border-hairline px-4 py-3">
-      <p className="text-[12px] text-ink-subtle">{k}</p>
-      <p className={`num mt-1 text-[22px] font-semibold tracking-[-0.01em] ${danger ? "text-danger" : "text-ink-strong"}`}>{v}</p>
-    </div>
   );
 }

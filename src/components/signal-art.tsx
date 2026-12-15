@@ -12,14 +12,25 @@ const shapes = [
   "M13 27H19V19A14 14 0 0 1 47 19V21H39V19A6 6 0 0 0 27 19V27H51V55H13Z M30 41A5 5 0 1 1 34 41L35 48H29Z",
 ];
 
-type Artwork = "terrain" | "wordmark" | number;
+const tools = {
+  token: "M28 5a22 22 0 1 0 0 44a22 22 0 1 0 0-44 M28 12a15 15 0 1 0 0 30a15 15 0 1 0 0-30 M22 18h17l-4 4H18Z M18 25h17l4 4H22Z M22 32h17l-4 4H18Z M43 46l5-6 12 12-6 6Z",
+  cleanup: "M31 26L49 5q4-4 7 0l-1 4-19 21Z M10 30Q22 19 32 29L43 40Q40 51 31 56H7L17 44 4 53Q13 41 10 30Z M10 6l3 7 7 3-7 3-3 7-3-7-6-3 6-3Z M51 24l2 5 5 2-5 2-2 5-2-5-5-2 5-2Z",
+  alerts: "M27 11a5 5 0 0 1 10 0q13 4 13 19v5l6 8v4H8v-4l6-8v-5q0-15 13-19M24 50a8 8 0 0 0 16 0Z M3 25q0-11 9-18l3 4q-7 6-7 14Z M61 25q0-11-9-18l-3 4q7 6 7 14Z",
+  activity: "M1 29H13L22 6H28L38 43L45 21H51L55 29H63V36H51L49 32L41 56H35L24 19L18 36H1Z",
+  exit: "M7 6H34V13H14V49H34V56H7Z M21 27H47L37 17L42 12L61 31L42 50L37 45L47 35H21Z",
+};
+
+type Artwork = "terrain" | "wordmark" | number | keyof typeof tools;
+function isTool(art: Artwork): art is keyof typeof tools {
+  return typeof art === "string" && art in tools;
+}
 
 function createMask(art: Artwork, cols: number, rows: number) {
   const mask = document.createElement("canvas");
   mask.width = cols;
   mask.height = rows;
   const ctx = mask.getContext("2d", { willReadFrequently: true })!;
-  const shape = typeof art === "number" ? new Path2D(shapes[art]) : null;
+  const shape = isTool(art) ? new Path2D(tools[art]) : typeof art === "number" ? new Path2D(shapes[art]) : null;
 
   return (angle: number, terrain?: HTMLImageElement) => {
     ctx.clearRect(0, 0, cols, rows);
@@ -30,10 +41,10 @@ function createMask(art: Artwork, cols: number, rows: number) {
       // Project the front and the thickness of the glyph into the sample grid.
       const depth = Math.sin(angle) * 8;
       const width = Math.cos(angle);
-      const scale = rows / 62;
+      const scale = rows / (isTool(art) ? 74 : 62);
       for (let layer = 0; layer <= 12; layer++) {
         ctx.setTransform(scale * width, 0, 0, scale,
-          cols / 2 + scale * (depth * (layer / 12 - .5) - 32 * width), 0);
+          cols / 2 + scale * (depth * (layer / 12 - .5) - 32 * width), (rows - scale * 62) / 2);
         ctx.fillStyle = layer === 12 ? "#161616" : "#555";
         ctx.fill(shape, "evenodd");
       }
@@ -60,7 +71,7 @@ function ease(current: number, target: number, dt: number) {
 function animate(canvas: HTMLCanvasElement, art: Artwork, paused: boolean) {
   const ctx = canvas.getContext("2d")!;
   const landscape = art === "terrain";
-  const symbol = typeof art === "number";
+  const symbol = typeof art === "number" || isTool(art);
   const surface = landscape ? canvas.parentElement! : canvas;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const terrain = landscape ? new Image() : undefined;
@@ -172,7 +183,7 @@ function animate(canvas: HTMLCanvasElement, art: Artwork, paused: boolean) {
     dirty = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity };
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     if (!landscape) {
-      ctx.fillStyle = art === "wordmark" || (typeof art === "number" && art % 2) ? "#ffa600" : "#fff";
+      ctx.fillStyle = isTool(art) ? "#ff621b" : art === "wordmark" || (typeof art === "number" && art % 2) ? "#ffa600" : "#fff";
       ctx.beginPath();
     }
     for (let row = y0; row < y1; row++) {
@@ -272,10 +283,10 @@ function animate(canvas: HTMLCanvasElement, art: Artwork, paused: boolean) {
   };
 }
 
-export function SignalArt({ index, paused = false }: { index?: number | "terrain"; paused?: boolean }) {
+export function SignalArt({ index, paused = false }: { index?: Artwork; paused?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const art = index ?? "wordmark";
   useEffect(() => animate(ref.current!, art, paused), [art, paused]);
-  const name = art === "terrain" ? "mountain-art" : art === "wordmark" ? "footer-wordmark" : "signal-art";
+  const name = isTool(art) ? "tool-art" : art === "terrain" ? "mountain-art" : art === "wordmark" ? "footer-wordmark" : "signal-art";
   return <canvas ref={ref} className={name} aria-hidden />;
 }

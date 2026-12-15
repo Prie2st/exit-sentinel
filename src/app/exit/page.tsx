@@ -1,5 +1,6 @@
 "use client";
 
+import { ToolIntro } from "@/components/tools";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -112,12 +113,12 @@ function Exit() {
     return (
       <>
         <SiteHeader />
-        <main className="mx-auto max-w-md px-4 pt-24 text-center">
-          <p className="text-[14px] text-ink">This exit link is incomplete.</p>
-          <Link href="/" className="mt-3 inline-block text-[14px] text-primary hover:underline">
-            Scan a wallet
-          </Link>
+        <main className="workspace">
+          <ToolIntro tool="exit" title="Plan an exit" description="This exit link is incomplete. Scan a wallet and select a token to see a USDC quote.">
+            <Link href="/" className="action">Scan a wallet →</Link>
+          </ToolIntro>
         </main>
+        <SiteFooter />
       </>
     );
   }
@@ -125,162 +126,164 @@ function Exit() {
   return (
     <>
       <SiteHeader onConnected={setConnected} />
-      <main className="mx-auto w-full max-w-[640px] px-4 sm:px-6">
-        <Link href={`/?wallet=${wallet}`} className="mt-8 inline-block text-[13px] text-ink-subtle hover:text-ink-strong">
-          ← Back to {shortAddr(wallet)}
-        </Link>
-
-        <section className="mt-4">
-          <div className="flex items-center gap-3">
-            {risk ? <TokenIcon image={risk.image} symbol={risk.symbol} size={40} /> : <span className="h-10 w-10 animate-pulse rounded-full bg-surface-2" />}
-            <div className="min-w-0">
-              <h1 className="flex items-center gap-2 text-[24px] font-medium leading-[30px] tracking-[-0.02em] text-ink-strong">
-                Exit {risk?.symbol ?? "…"} {risk && <LevelBadge level={risk.level} />}
-              </h1>
-              <p className="text-[14px] text-ink-subtle">
-                {risk ? `You hold ${risk.balance.toLocaleString("en-US", { maximumFractionDigits: 4 })} (${usd(risk.valueUsd)}) · sell to USDC with Jupiter` : "Loading…"}
-              </p>
-            </div>
-          </div>
-
-          {risk && risk.signals.length > 0 && (
-            <ul className="mt-5 space-y-2 rounded-lg border border-hairline p-4">
-              {risk.signals.slice(0, 4).map((s) => (
-                <li key={s.id} className="flex gap-2.5 text-[14px]">
-                  <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${LEVEL[s.severity].dot}`} aria-hidden />
-                  <span>
-                    <span className="font-medium text-ink-strong">{s.title}.</span> <span className="text-ink">{s.detail}</span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-
-        {done ? (
-          <section className="mt-8 rounded-xl bg-canvas p-6 text-center shadow-md">
-            <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-on-success">Sold</p>
-            <p className="num mt-2 text-[32px] font-medium leading-9 tracking-[-0.025em] text-ink-strong">
-              {done.received !== null ? `${done.received.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC` : "Done"}
-            </p>
-            <p className="mt-1 text-[14px] text-ink-subtle">is now in your wallet.</p>
-            <a href={`https://solscan.io/tx/${done.signature}`} target="_blank" rel="noreferrer" className="mt-4 inline-block text-[14px] text-primary hover:underline">
-              View on Solscan ↗
-            </a>
-          </section>
-        ) : (
-          <section className="mt-8 rounded-xl bg-canvas p-4 shadow-md sm:p-5">
-            <p className="text-[13px] font-medium text-ink-strong">How much do you want to sell?</p>
-            <div className="mt-2 inline-flex rounded-control bg-surface-2 p-0.5" role="radiogroup" aria-label="Share to sell">
-              {([25, 50, 100] as const).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  role="radio"
-                  aria-checked={pct === p && !!quote}
-                  disabled={quoting || busy !== null}
-                  onClick={() => getQuote(p)}
-                  className={`h-8 rounded-md px-4 text-[13px] font-medium ${pct === p && quote ? "bg-canvas text-ink-strong shadow-ring" : "text-ink-subtle hover:text-ink-strong"}`}
-                >
-                  {p === 100 ? "All" : `${p}%`}
-                </button>
-              ))}
-            </div>
-
-            {quoting && (
-              <p className="mt-4 flex items-center gap-2 text-[13px] text-ink">
-                <Spinner /> Getting the best price from Jupiter…
-              </p>
-            )}
-
-            {!quote && !quoting && <p className="mt-4 text-[13px] text-ink-subtle">Pick an amount to see exactly what you&apos;d get.</p>}
-
-            {quote && !quoting && (
-              <div className="mt-5">
-                <dl className="num divide-y divide-hairline rounded-lg border border-hairline text-[14px]">
-                  <Line k="You sell" v={`${quote.sellAmount.toLocaleString("en-US", { maximumFractionDigits: 4 })} ${quote.symbol}`} />
-                  <Line k="Worth at market (CoinGecko)" v={usd(quote.marketUsd)} />
-                  <Line k="You get" v={`${quote.outUsdc.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC`} strong />
-                  <Line k="At least, after slippage" v={`${quote.minUsdc.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC`} />
-                  {quote.costPct !== null && (
-                    <Line
-                      k="Cost of exiting vs market"
-                      v={`${quote.costPct.toFixed(2)}% (${usd(quote.marketUsd - quote.outUsdc)})`}
-                      tone={quote.costPct > 5 ? "danger" : quote.costPct > 2 ? "warning" : undefined}
-                    />
-                  )}
-                </dl>
-                {quote.sellTest && (
-                  <p className={`mt-3 rounded-lg px-4 py-3 text-[13px] ${quote.sellTest.ok ? "bg-success-fill text-on-success" : "bg-danger-fill text-on-danger"}`}>
-                    {quote.sellTest.ok ? (
-                      <>
-                        <b>Tested on Solana: this sale works.</b> We ran this exact transaction as a simulation (nothing was sent), and it went through.
-                      </>
-                    ) : (
-                      <>
-                        <b>Tested on Solana: this sale would fail.</b> {quote.sellTest.reason}
-                      </>
-                    )}
-                  </p>
-                )}
-                {quote.costPct !== null && quote.costPct > 5 && pct > 25 && (
-                  <p className="mt-3 rounded-lg bg-warning-fill px-4 py-3 text-[13px] text-on-warning">
-                    Selling this much at once costs {quote.costPct.toFixed(1)}% because the pools are thin. Compare a smaller amount, or sell in parts a few
-                    minutes apart.
-                  </p>
-                )}
-
-                <div className="mt-4">
-                  {!connected ? (
-                    <div className="flex flex-col gap-2">
-                      <ConnectButton primary onConnected={setConnected} label="Connect the wallet to sell" />
-                      <p className="text-[12px] text-ink-subtle">
-                        You sign the sale in your own wallet. Exit Sentinel never holds your funds. Or{" "}
-                        <button
-                          type="button"
-                          className="text-primary hover:underline"
-                          onClick={() =>
-                            window.open(`https://dial.to/?action=${encodeURIComponent(`solana-action:${window.location.origin}/api/actions/exit?mint=${mint}`)}`, "_blank", "noopener")
-                          }
-                        >
-                          sell from any wallet with a Blink ⚡
-                        </button>
-                        .
-                      </p>
-                    </div>
-                  ) : wrongWallet ? (
-                    <p className="rounded-lg bg-danger-fill px-4 py-3 text-[13px] text-on-danger">
-                      You connected {shortAddr(connected.address)}, but this token is in {shortAddr(wallet)}. Connect that wallet to sell.
-                    </p>
-                  ) : expired ? (
-                    <button onClick={() => getQuote(pct)} className="h-10 w-full rounded-control border border-hairline-strong bg-canvas text-[14px] font-medium text-ink-strong hover:bg-surface-2">
-                      Price expired. Get a new one
-                    </button>
-                  ) : (
-                    <button
-                      onClick={sell}
-                      disabled={busy !== null}
-                      aria-busy={busy !== null}
-                      className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-control bg-primary text-[14px] font-medium text-on-primary hover:bg-primary-hover disabled:opacity-50"
-                    >
-                      {busy && <Spinner />}
-                      {busy === "sign" ? "Approve in your wallet…" : busy === "send" ? "Selling…" : `Sell for ${quote.outUsdc.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC`}
-                    </button>
-                  )}
-                  {connected && !wrongWallet && !expired && now !== null && (
-                    <p className="num mt-2 text-center text-[12px] text-ink-subtle">Price held for {Math.max(0, quote.expiresAt - 2 - now)}s</p>
-                  )}
-                </div>
+      <main className="workspace">
+        <ToolIntro compact tool="exit" title="Exit to USDC"
+          description="Compare a Jupiter quote with the market price. You review the cost and sign in your own wallet.">
+          <Link href={`/?wallet=${wallet}`} className="back-link">← Back to {shortAddr(wallet)}</Link>
+        </ToolIntro>
+        <div className="exit-grid">
+          <section className="exit-risk">
+            <div className="flex items-center gap-3">
+              {risk ? <TokenIcon image={risk.image} symbol={risk.symbol} size={40} /> : <span className="h-10 w-10 animate-pulse rounded-full bg-surface-2" />}
+              <div className="min-w-0">
+                <h2 className="flex items-center gap-2 text-[24px] font-medium leading-[30px] tracking-[-0.02em] text-ink-strong">
+                  {risk?.symbol ?? "Token"} {risk && <LevelBadge level={risk.level} />}
+                </h2>
+                <p className="text-[14px] text-ink-subtle">
+                  {risk ? `You hold ${risk.balance.toLocaleString("en-US", { maximumFractionDigits: 4 })} (${usd(risk.valueUsd)}) · sell to USDC with Jupiter` : "Loading…"}
+                </p>
               </div>
-            )}
+            </div>
 
-            {error && (
-              <p className="mt-4 rounded-lg bg-danger-fill px-4 py-3 text-[13px] text-on-danger" role="alert">
-                {error}
-              </p>
+            {risk && risk.signals.length > 0 && (
+              <ul className="mt-5 space-y-2 rounded-lg border border-hairline p-4">
+                {risk.signals.slice(0, 4).map((s) => (
+                  <li key={s.id} className="flex gap-2.5 text-[14px]">
+                    <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${LEVEL[s.severity].dot}`} aria-hidden />
+                    <span>
+                      <span className="font-medium text-ink-strong">{s.title}.</span> <span className="text-ink">{s.detail}</span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
           </section>
-        )}
+
+          {done ? (
+            <section className="exit-panel text-center">
+              <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-on-success">Sold</p>
+              <p className="num mt-2 text-[32px] font-medium leading-9 tracking-[-0.025em] text-ink-strong">
+                {done.received !== null ? `${done.received.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC` : "Done"}
+              </p>
+              <p className="mt-1 text-[14px] text-ink-subtle">is now in your wallet.</p>
+              <a href={`https://solscan.io/tx/${done.signature}`} target="_blank" rel="noreferrer" className="mt-4 inline-block text-[14px] text-primary hover:underline">
+                View on Solscan ↗
+              </a>
+            </section>
+          ) : (
+            <section className="exit-panel">
+              <p className="text-[13px] font-medium text-ink-strong">How much do you want to sell?</p>
+              <div className="mt-2 inline-flex rounded-control bg-surface-2 p-0.5" role="radiogroup" aria-label="Share to sell">
+                {([25, 50, 100] as const).map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    role="radio"
+                    aria-checked={pct === p && !!quote}
+                    disabled={quoting || busy !== null}
+                    onClick={() => getQuote(p)}
+                    className={`h-8 rounded-md px-4 text-[13px] font-medium ${pct === p && quote ? "bg-canvas text-ink-strong shadow-ring" : "text-ink-subtle hover:text-ink-strong"}`}
+                  >
+                    {p === 100 ? "All" : `${p}%`}
+                  </button>
+                ))}
+              </div>
+
+              {quoting && (
+                <p className="mt-4 flex items-center gap-2 text-[13px] text-ink">
+                  <Spinner /> Getting the best price from Jupiter…
+                </p>
+              )}
+
+              {!quote && !quoting && <p className="mt-4 text-[13px] text-ink-subtle">Pick an amount to see exactly what you&apos;d get.</p>}
+
+              {quote && !quoting && (
+                <div className="mt-5">
+                  <dl className="num divide-y divide-hairline rounded-lg border border-hairline text-[14px]">
+                    <Line k="You sell" v={`${quote.sellAmount.toLocaleString("en-US", { maximumFractionDigits: 4 })} ${quote.symbol}`} />
+                    <Line k="Worth at market (CoinGecko)" v={usd(quote.marketUsd)} />
+                    <Line k="You get" v={`${quote.outUsdc.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC`} strong />
+                    <Line k="At least, after slippage" v={`${quote.minUsdc.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC`} />
+                    {quote.costPct !== null && (
+                      <Line
+                        k="Cost of exiting vs market"
+                        v={`${quote.costPct.toFixed(2)}% (${usd(quote.marketUsd - quote.outUsdc)})`}
+                        tone={quote.costPct > 5 ? "danger" : quote.costPct > 2 ? "warning" : undefined}
+                      />
+                    )}
+                  </dl>
+                  {quote.sellTest && (
+                    <p className={`mt-3 rounded-lg px-4 py-3 text-[13px] ${quote.sellTest.ok ? "bg-success-fill text-on-success" : "bg-danger-fill text-on-danger"}`}>
+                      {quote.sellTest.ok ? (
+                        <>
+                          <b>Tested on Solana: this sale works.</b> We ran this exact transaction as a simulation (nothing was sent), and it went through.
+                        </>
+                      ) : (
+                        <>
+                          <b>Tested on Solana: this sale would fail.</b> {quote.sellTest.reason}
+                        </>
+                      )}
+                    </p>
+                  )}
+                  {quote.costPct !== null && quote.costPct > 5 && pct > 25 && (
+                    <p className="mt-3 rounded-lg bg-warning-fill px-4 py-3 text-[13px] text-on-warning">
+                      Selling this much at once costs {quote.costPct.toFixed(1)}% because the pools are thin. Compare a smaller amount, or sell in parts a few
+                      minutes apart.
+                    </p>
+                  )}
+
+                  <div className="mt-4">
+                    {!connected ? (
+                      <div className="flex flex-col gap-2">
+                        <ConnectButton primary onConnected={setConnected} label="Connect the wallet to sell" />
+                        <p className="text-[12px] text-ink-subtle">
+                          You sign the sale in your own wallet. Exit Sentinel never holds your funds. Or{" "}
+                          <button
+                            type="button"
+                            className="text-primary hover:underline"
+                            onClick={() =>
+                              window.open(`https://dial.to/?action=${encodeURIComponent(`solana-action:${window.location.origin}/api/actions/exit?mint=${mint}`)}`, "_blank", "noopener")
+                            }
+                          >
+                            sell from any wallet with a Blink ⚡
+                          </button>
+                          .
+                        </p>
+                      </div>
+                    ) : wrongWallet ? (
+                      <p className="rounded-lg bg-danger-fill px-4 py-3 text-[13px] text-on-danger">
+                        You connected {shortAddr(connected.address)}, but this token is in {shortAddr(wallet)}. Connect that wallet to sell.
+                      </p>
+                    ) : expired ? (
+                      <button onClick={() => getQuote(pct)} className="h-10 w-full rounded-control border border-hairline-strong bg-canvas text-[14px] font-medium text-ink-strong hover:bg-surface-2">
+                        Price expired. Get a new one
+                      </button>
+                    ) : (
+                      <button
+                        onClick={sell}
+                        disabled={busy !== null}
+                        aria-busy={busy !== null}
+                        className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-control bg-primary text-[14px] font-medium text-on-primary hover:bg-primary-hover disabled:opacity-50"
+                      >
+                        {busy && <Spinner />}
+                        {busy === "sign" ? "Approve in your wallet…" : busy === "send" ? "Selling…" : `Sell for ${quote.outUsdc.toLocaleString("en-US", { maximumFractionDigits: 2 })} USDC`}
+                      </button>
+                    )}
+                    {connected && !wrongWallet && !expired && now !== null && (
+                      <p className="num mt-2 text-center text-[12px] text-ink-subtle">Price held for {Math.max(0, quote.expiresAt - 2 - now)}s</p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {error && (
+                <p className="mt-4 rounded-lg bg-danger-fill px-4 py-3 text-[13px] text-on-danger" role="alert">
+                  {error}
+                </p>
+              )}
+            </section>
+          )}
+        </div>
       </main>
       <SiteFooter />
     </>

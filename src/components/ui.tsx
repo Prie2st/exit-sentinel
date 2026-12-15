@@ -117,7 +117,7 @@ export const LEVEL: Record<Severity, { label: string; cls: string; dot: string }
 
 export function LevelBadge({ level }: { level: Severity }) {
   return (
-    <span className={`inline-flex h-5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-sm px-2 text-[12px] font-medium leading-4 ${LEVEL[level].cls}`}>
+    <span className={`inline-flex h-5 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-[12px] font-medium leading-4 ${LEVEL[level].cls}`}>
       {LEVEL[level].label}
     </span>
   );

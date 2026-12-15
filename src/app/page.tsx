@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Metric } from "@/components/tools";
 import { RiskChecks } from "@/components/risk-checks";
 import { SignalArt } from "@/components/signal-art";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -64,6 +65,7 @@ export default function ScanPage() {
     run(a);
   };
 
+  const compact = !!(loading || scan || error);
   return (
     <>
       <SiteHeader active="scan" onConnected={c => {
@@ -72,10 +74,14 @@ export default function ScanPage() {
         run(c.address);
       }} />
       <main>
-        <section id="scan" className={loading || scan || error ? "hero compact" : "hero"}>
-          {!loading && !scan && !error && <SignalArt index="terrain" />}
-          <h1>Know when<br />to get out<span>.</span></h1>
-          <p className="intro">Scan your Solana wallet for risky tokens, get Telegram alerts, and exit to USDC in one tap.</p>
+        <section id="scan" className={compact ? "hero compact" : "hero"}>
+          {compact ? <h1>Wallet scan<span>.</span></h1> : (
+            <>
+              <SignalArt index="terrain" />
+              <h1>Know when<br />to get out<span>.</span></h1>
+              <p className="intro">Scan your Solana wallet for risky tokens, get Telegram alerts, and exit to USDC in one tap.</p>
+            </>
+          )}
           <form onSubmit={submit}>
             <div className="scanner">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden>
@@ -92,7 +98,7 @@ export default function ScanPage() {
                 </svg>
               </button>
             </div>
-            <div className="examples">
+            {!compact && <div className="examples">
               Try an example
               {EXAMPLES.map(ex =>
                 <button key={ex.address} type="button" onClick={() => {
@@ -100,9 +106,9 @@ export default function ScanPage() {
                   run(ex.address);
                 }}>{ex.label}</button>
               )}
-            </div>
+            </div>}
           </form>
-          {!loading && !scan && !error && (
+          {!compact && (
             <a className="down" href="#how" aria-label="What we check">
               <svg width="22" height="22" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="1.5" fill="none" aria-hidden>
                 <path d="M10 2v15m-6-6 6 6 6-6" />
@@ -135,12 +141,14 @@ export default function ScanPage() {
 }
 
 function Results({ scan, connected }: { scan: WalletScan; connected: Connected | null }) {
+  const [filter, setFilter] = useState<Severity | "all">("all");
+  const levels: Severity[] = ["critical", "high", "medium", "low"];
   const counts = (lvl: Severity) => scan.tokens.filter((t) => t.level === lvl).length;
   const flagged = scan.tokens.filter((t) => SEVERITY_RANK[t.level] >= SEVERITY_RANK.high).length;
 
   if (scan.tokens.length === 0) {
     return (
-      <section className="mx-auto mt-12 max-w-md rounded-lg border border-hairline px-6 py-10 text-center">
+      <section className="unavailable empty-scan">
         <h2 className="text-[16px] font-medium leading-5 text-ink-strong">Nothing to watch here</h2>
         <p className="mt-1.5 text-[14px] text-ink-subtle">This wallet holds no tokens besides SOL and stablecoins (or none worth over $0.50).</p>
       </section>
@@ -148,12 +156,12 @@ function Results({ scan, connected }: { scan: WalletScan; connected: Connected |
   }
 
   return (
-    <section className="mt-16">
+    <section className="report wallet-report">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="font-mono text-[12px] text-ink-subtle">{shortAddr(scan.wallet)}</p>
           <h2 className="mt-1 text-[24px] font-medium leading-[30px] tracking-[-0.02em] text-ink-strong">
-            {flagged === 0 ? "No token needs urgent action" : `${flagged} of ${scan.tokens.length} tokens need your attention`}
+            {flagged === 0 ? "No token needs urgent action" : `${flagged} token${flagged === 1 ? " needs" : "s need"} your attention`}
           </h2>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -167,31 +175,33 @@ function Results({ scan, connected }: { scan: WalletScan; connected: Connected |
             href={`/alerts?wallet=${scan.wallet}`}
             className="inline-flex h-8 items-center rounded-control bg-inverse px-3 text-[13px] font-medium text-on-inverse hover:bg-inverse-hover"
           >
-            Watch this wallet on Telegram
+            Set up alerts
           </Link>
         </div>
       </div>
 
-      {/* KPI row: unboxed stats split by hairlines. */}
-      <div className="mt-6 grid grid-cols-2 overflow-hidden rounded-lg border border-hairline sm:grid-cols-4">
-        <Stat label="Wallet value" value={usd(scan.totalValueUsd)} />
-        <Stat label="In high-risk tokens" value={usd(scan.atRiskValueUsd)} tone={scan.atRiskValueUsd > 0 ? "danger" : undefined} />
-        <Stat label="Tokens checked" value={String(scan.tokens.length)} />
-        <div className="border-t border-hairline p-4 sm:border-l sm:border-t-0">
-          <p className="text-[12px] font-medium leading-4 text-ink-subtle">By level</p>
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[13px]">
-            {(["critical", "high", "medium", "low"] as Severity[]).map((l) => (
-              <span key={l} className="num inline-flex items-center gap-1.5 text-ink">
-                <span className={`h-1.5 w-1.5 rounded-full ${LEVEL[l].dot}`} aria-hidden />
-                {counts(l)} {LEVEL[l].label.toLowerCase()}
-              </span>
-            ))}
+      <div className="metrics">
+        <Metric label="Wallet value" value={usd(scan.totalValueUsd)} />
+        <Metric label="At high risk" value={usd(scan.atRiskValueUsd)} danger={scan.atRiskValueUsd > 0} />
+        <Metric label="Tokens checked" value={String(scan.tokens.length)} />
+        <div className="metric">
+          <p>Risk breakdown</p>
+          <div className="risk-bar">
+            {levels.map(level => <span key={level} className={LEVEL[level].dot}
+              style={{ flex: counts(level) }} title={`${LEVEL[level].label} · ${counts(level)}`} />)}
           </div>
         </div>
       </div>
-
-      <div className="mt-6 overflow-hidden rounded-lg border border-hairline">
-        {scan.tokens.map((t) => (
+      <div className="risk-filters" role="group" aria-label="Filter by risk">
+        <button aria-pressed={filter === "all"} onClick={() => setFilter("all")}>All tokens <span>{scan.tokens.length}</span></button>
+        {levels.map(level => (
+          <button key={level} aria-pressed={filter === level} disabled={!counts(level)} onClick={() => setFilter(level)}>
+            <i className={LEVEL[level].dot} />{LEVEL[level].label} <span>{counts(level)}</span>
+          </button>
+        ))}
+      </div>
+      <div className="token-list">
+        {scan.tokens.filter(t => filter === "all" || t.level === filter).map((t) => (
           <TokenRow key={t.mint} t={t} wallet={scan.wallet} canExit={connected?.address === scan.wallet} />
         ))}
       </div>
@@ -201,20 +211,11 @@ function Results({ scan, connected }: { scan: WalletScan; connected: Connected |
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: string; tone?: "danger" }) {
-  return (
-    <div className="border-hairline p-4 [&:nth-child(2)]:border-l [&:nth-child(3)]:border-t sm:[&:nth-child(3)]:border-l sm:[&:nth-child(3)]:border-t-0">
-      <p className="text-[12px] font-medium leading-4 text-ink-subtle">{label}</p>
-      <p className={`num mt-1 text-[24px] font-medium leading-[30px] tracking-[-0.02em] ${tone === "danger" ? "text-on-danger" : "text-ink-strong"}`}>{value}</p>
-    </div>
-  );
-}
-
 function TokenRow({ t, wallet, canExit }: { t: TokenRisk; wallet: string; canExit: boolean }) {
   const [open, setOpen] = useState(SEVERITY_RANK[t.level] >= SEVERITY_RANK.high);
   const top = t.signals[0];
   return (
-    <div className="border-b border-hairline last:border-0">
+    <div className="token-row">
       <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface">
         <TokenIcon image={t.image} symbol={t.symbol} />
         <span className="min-w-0 flex-1">
@@ -233,7 +234,7 @@ function TokenRow({ t, wallet, canExit }: { t: TokenRisk; wallet: string; canExi
         </span>
       </button>
       {open && (
-        <div className="border-t border-hairline bg-surface px-4 py-4">
+        <div className="token-detail">
           {t.signals.length > 0 ? (
             <ul className="space-y-3">
               {t.signals.map((s) => (
@@ -287,6 +288,7 @@ function TokenRow({ t, wallet, canExit }: { t: TokenRisk; wallet: string; canExi
             >
               {canExit ? "Exit to USDC" : "Plan an exit to USDC"}
             </Link>
+            <Link className="action secondary" href={`/token?mint=${t.mint}`}>Token report ↗</Link>
             {t.facts.mainPool && (
               <a
                 href={`https://www.geckoterminal.com/solana/pools/${t.facts.mainPool.address}`}

@@ -3,6 +3,7 @@
 // /token: check a token before you buy it. Its story from CoinGecko (age, launch,
 // peak and fall, holders, who made money) plus the full risk scan.
 
+import { ToolIntro, AddressField, ToolGuide, Metric } from "@/components/tools";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LevelBadge, LEVEL, shortAddr, signedPct, SiteFooter, SiteHeader, Spinner, TokenIcon } from "@/components/ui";
@@ -81,41 +82,19 @@ function TokenCheck() {
   return (
     <>
       <SiteHeader active="token" />
-      <main className="mx-auto w-full max-w-[1120px] px-4 sm:px-6">
-        <section className="pt-12 sm:pt-16">
-          <h1 className="text-[32px] font-semibold leading-tight tracking-[-0.02em] text-ink-strong sm:text-[40px]">Check a token before you buy</h1>
-          <p className="mt-3 max-w-[680px] text-[15px] leading-6 text-ink-subtle">
-            Its whole story from CoinGecko: when it launched, how high it went and how far it fell, who holds it, who already made money on it, and every warning sign,
-            including traps read straight from Solana.
-          </p>
-          <form
-            className="mt-6 flex max-w-[760px] flex-col gap-2 sm:flex-row"
-            onSubmit={(e) => {
-              e.preventDefault();
-              go(input);
-            }}
-          >
-            <input
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              placeholder="Paste a token address (contract)"
-              aria-label="Token address"
-              className="addr h-11 w-full min-w-0 shrink-0 sm:h-10 sm:w-auto sm:flex-1 rounded-control border border-hairline-strong bg-canvas px-3 text-[14px] text-ink-strong outline-none focus:border-primary"
-            />
-            <button type="submit" className="h-11 sm:h-10 rounded-control bg-primary px-4 text-[14px] font-medium text-on-primary hover:bg-primary-hover">
-              Check token
-            </button>
+      <main className="workspace">
+        <ToolIntro tool="token" title={<>Check a token <br />before you buy</>}
+          description="Explore price history, holder concentration and trading risks for any Solana token."
+          compact={!!p || loading}>
+          <form onSubmit={e => { e.preventDefault(); go(input); }}>
+            <AddressField label="Token address" placeholder="Paste a token address" value={input}
+              onChange={setInput} action="Check token" busy={loading} />
           </form>
-          <p className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-ink-subtle">
-            Try:
-            {EXAMPLES.map((x) => (
-              <button key={x.mint} onClick={() => go(x.mint)} className="rounded-full border border-hairline px-3 py-1 text-ink hover:bg-surface-2">
-                {x.label}
-              </button>
-            ))}
-          </p>
-        </section>
-
+          <div className="examples">
+            Try an example
+            {EXAMPLES.map(x => <button key={x.mint} onClick={() => go(x.mint)}>{x.label}</button>)}
+          </div>
+        </ToolIntro>
         {loading && (
           <p className="mt-8 flex items-center gap-2 text-[14px] text-ink-subtle">
             <Spinner /> Gathering its history from CoinGecko and checking it on Solana…
@@ -127,6 +106,11 @@ function TokenCheck() {
           </p>
         )}
         {p && !loading && <Profile p={p} bot={bot} />}
+        {!p && !loading && <ToolGuide title="Inside a token report" items={[
+          ["Price history", "See when trading started, the highest price reached and how far the token has moved since launch."],
+          ["Holders and profits", "Check how much supply the largest wallets control and which traders have already taken profits."],
+          ["Selling restrictions", "Find out whether transfers can be blocked or taxed, and how much you could sell without moving the price too far."],
+        ]} />}
       </main>
       <SiteFooter />
     </>
@@ -170,8 +154,8 @@ function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
   const facts = keyFacts(p);
   const rest = p.risk.signals;
   return (
-    <section className="mt-10">
-      <div className="flex flex-wrap items-center gap-3">
+    <section className="token-report report">
+      <div className="token-heading">
         <TokenIcon image={p.image} symbol={p.symbol} size={44} />
         <div className="min-w-0">
           <h2 className="flex flex-wrap items-center gap-2 text-[24px] font-semibold leading-tight tracking-[-0.02em] text-ink-strong">
@@ -186,14 +170,14 @@ function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
             rel="noreferrer"
             className="ml-auto inline-flex h-9 items-center rounded-control bg-inverse px-3 text-[13px] font-medium text-on-inverse hover:bg-inverse-hover"
           >
-            👁 Watch on Telegram
+            Watch on Telegram
           </a>
         )}
       </div>
       {bot && <p className="mt-2 text-[12px] text-ink-subtle">You don&apos;t need to hold it: you&apos;ll get a message if the creator sells, liquidity is pulled, holders leave or it drops.</p>}
 
       {/* Before you buy */}
-      <div className="mt-6 rounded-lg border border-hairline p-5">
+      <div className="report-panel mt-6">
         <h3 className="text-[15px] font-semibold text-ink-strong">Before you buy</h3>
         <ul className="mt-3 space-y-2">
           {facts.map((f, i) => (
@@ -206,18 +190,18 @@ function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
       </div>
 
       {/* Market */}
-      <div className="mt-6 grid grid-cols-2 overflow-hidden rounded-lg border border-hairline sm:grid-cols-3 lg:grid-cols-6">
-        <Stat k="Price" v={price(p.market.priceUsd)} />
-        <Stat k="Market cap" v={big(p.market.marketCapUsd)} sub={p.about.marketCapRank ? `rank #${p.about.marketCapRank}` : undefined} />
-        <Stat k="Volume, 24h" v={big(p.market.volume24hUsd)} />
-        <Stat k="Liquidity" v={big(p.market.liquidityUsd)} sub={`${p.market.pools} pool${p.market.pools === 1 ? "" : "s"}`} />
-        <Stat k="Holders" v={p.holders.count?.toLocaleString("en-US") ?? "–"} />
-        <Stat k="GeckoTerminal score" v={p.about.gtScore !== null ? `${Math.round(p.about.gtScore)}/100` : "–"} sub={p.about.gtVerified ? "info verified" : undefined} />
+      <div className="metrics market-metrics">
+        <Metric label="Price" value={price(p.market.priceUsd)} />
+        <Metric label="Market cap" value={big(p.market.marketCapUsd)} note={p.about.marketCapRank ? `rank #${p.about.marketCapRank}` : undefined} />
+        <Metric label="Volume, 24h" value={big(p.market.volume24hUsd)} />
+        <Metric label="Liquidity" value={big(p.market.liquidityUsd)} note={`${p.market.pools} pool${p.market.pools === 1 ? "" : "s"}`} />
+        <Metric label="Holders" value={p.holders.count?.toLocaleString("en-US") ?? "–"} />
+        <Metric label="GeckoTerminal score" value={p.about.gtScore !== null ? `${Math.round(p.about.gtScore)}/100` : "–"} note={p.about.gtVerified ? "info verified" : undefined} />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         {/* History */}
-        <div className="rounded-lg border border-hairline p-5">
+        <div className="report-panel">
           <h3 className="text-[15px] font-semibold text-ink-strong">Price history</h3>
           <PriceChart daily={p.history.daily} />
           <dl className="num mt-4 grid grid-cols-2 gap-x-6 gap-y-2 text-[13px] sm:grid-cols-3">
@@ -236,11 +220,11 @@ function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
 
         {/* Holders + traders */}
         <div className="flex flex-col gap-6">
-          <div className="rounded-lg border border-hairline p-5">
+          <div className="report-panel">
             <h3 className="text-[15px] font-semibold text-ink-strong">Who holds it</h3>
             <HolderBar h={p.holders} />
           </div>
-          <div className="rounded-lg border border-hairline p-5">
+          <div className="report-panel">
             <h3 className="text-[15px] font-semibold text-ink-strong">Who already made money</h3>
             {p.traders.length ? (
               <ul className="mt-3 divide-y divide-hairline text-[13px]">
@@ -265,7 +249,7 @@ function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
       </div>
 
       {/* Warnings */}
-      <div className="mt-6 rounded-lg border border-hairline p-5">
+      <div className="report-panel mt-6">
         <h3 className="text-[15px] font-semibold text-ink-strong">All checks</h3>
         {rest.length ? (
           <ul className="mt-3 space-y-3">
@@ -299,7 +283,7 @@ function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
       </div>
 
       {/* About */}
-      <div className="mt-6 rounded-lg border border-hairline p-5">
+      <div className="report-panel mt-6">
         <h3 className="text-[15px] font-semibold text-ink-strong">About</h3>
         {p.about.description && <p className="mt-2 max-w-[760px] whitespace-pre-line text-[14px] leading-6 text-ink">{p.about.description}</p>}
         {p.about.categories.length > 0 && (
@@ -331,6 +315,7 @@ function Profile({ p, bot }: { p: TokenProfile; bot: string | null }) {
 }
 
 function PriceChart({ daily }: { daily: TokenProfile["history"]["daily"] }) {
+  const [cursor, setCursor] = useState<number | null>(null);
   if (daily.length < 2) return <p className="mt-3 text-[13px] text-ink-subtle">Not enough trading history to draw a chart yet.</p>;
   const W = 640;
   const H = 160;
@@ -343,12 +328,21 @@ function PriceChart({ daily }: { daily: TokenProfile["history"]["daily"] }) {
   const pts = ys.map((y, i) => [(i / (ys.length - 1)) * W, H - 8 - ((y - min) / span) * (H - 16)] as const);
   const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
   const peakI = ys.indexOf(max);
-  const up = closes.at(-1)! >= closes[0];
+  const active = Math.min(cursor ?? daily.length - 1, daily.length - 1);
   return (
     <figure className="mt-3">
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-40 w-full" preserveAspectRatio="none" role="img" aria-label="Daily closing price, log scale">
-        <path d={`${line} L${W},${H} L0,${H} Z`} fill={up ? "rgba(22,163,74,0.08)" : "rgba(217,45,32,0.08)"} />
-        <path d={line} fill="none" stroke={up ? "#16a34a" : "#d92d20"} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      <p className="chart-price num">{price(daily[active].close)} · {date(new Date(daily[active].t * 1000).toISOString())}</p>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-40 w-full cursor-crosshair" preserveAspectRatio="none"
+        role="img" aria-label="Daily closing price, log scale" onPointerMove={e => {
+          const rect = e.currentTarget.getBoundingClientRect();
+          setCursor(Math.max(0, Math.round((e.clientX - rect.left) / rect.width * (daily.length - 1))));
+        }} onPointerLeave={() => setCursor(null)}>
+        <defs><pattern id="dots" width="6" height="6" patternUnits="userSpaceOnUse">
+          <circle cx="3" cy="3" r="1.4" fill="#ff9d64" />
+        </pattern></defs>
+        <path d={`${line} L${W},${H} L0,${H} Z`} fill="url(#dots)" />
+        <path d={line} fill="none" stroke="#f2621a" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+        {cursor !== null && <line x1={pts[active][0]} x2={pts[active][0]} y1="0" y2={H} stroke="#222" strokeDasharray="4 4"/>}
         <circle cx={pts[peakI][0]} cy={pts[peakI][1]} r="4" fill="#111" />
       </svg>
       <figcaption className="mt-1 flex justify-between text-[11px] text-ink-subtle">
@@ -387,16 +381,6 @@ function HolderBar({ h }: { h: TokenProfile["holders"] }) {
         {h.change24hPct !== null && `Holders ${signedPct(h.change24hPct)} in 24h${h.change7dPct !== null ? `, ${signedPct(h.change7dPct)} in 7 days` : ""}.`}
       </p>
     </>
-  );
-}
-
-function Stat({ k, v, sub }: { k: string; v: string; sub?: string }) {
-  return (
-    <div className="border-b border-r border-hairline px-4 py-3">
-      <p className="text-[12px] text-ink-subtle">{k}</p>
-      <p className="num mt-1 text-[18px] font-semibold tracking-[-0.01em] text-ink-strong">{v}</p>
-      {sub && <p className="text-[12px] text-ink-subtle">{sub}</p>}
-    </div>
   );
 }
 
