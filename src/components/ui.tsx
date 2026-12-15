@@ -87,7 +87,7 @@ export function SiteFooter() {
 }
 
 /** The bot's Telegram username (public; same as TELEGRAM_BOT_USERNAME on the server). */
-export const BOT = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "ExitSentinelBot";
+export const BOT = process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || "GetOutpostBot";
 
 function TelegramIcon() {
   return (

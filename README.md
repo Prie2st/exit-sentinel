@@ -21,7 +21,7 @@ Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-ta
 8. **Clean up.** `/cleanup` finds token **approvals** (another address allowed to spend your tokens, a common way wallets are drained) and **empty token accounts** (each locks about 0.002 SOL). One transaction, tested on Solana first and signed in your wallet, revokes the approvals and closes the accounts, sending the SOL back to you.
 9. **Price drops and a morning digest.** Get an alert when a token falls 20% (or your own `/drop` level) from its high since you started watching, and a short morning summary of every watched wallet (`/digest`).
 10. **See it working.** [`/activity`](https://getoutpost.vercel.app/activity) is the watcher's public log: every run, what triggered it, how many wallets it checked and what it sent. No wallets or chats are shown.
-11. **Ask the bot.** [Outpost on Telegram](https://t.me/ExitSentinelBot) works on its own too: paste any wallet address for the full report (every token, each warning with its evidence, buttons to watch it or sell a risky token), or paste a token address to check it before you buy.
+11. **Ask the bot.** [Outpost on Telegram](https://t.me/GetOutpostBot) works on its own too: paste any wallet address for the full report (every token, each warning with its evidence, buttons to watch it or sell a risky token), or paste a token address to check it before you buy.
 
 Real examples from testing: a meme-coin trader's $1,818 bag of FIONA was flagged as too large for its liquidity; the live exit quote confirmed selling it all would cost 6.9–14% versus the market. On fresh pump.fun launches the scan caught creators selling ($999 within hours, with links to each sale) while the price fell 47% in an hour.
 
