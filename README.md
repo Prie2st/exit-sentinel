@@ -121,7 +121,7 @@ The watcher runs on its own: an external scheduler (cron-job.org) calls `/api/cr
 
 ## Tests
 
-`npm test` runs 27 tests (Node's test runner via `tsx`) on the logic that decides what users see: when an alert fires and when it stays quiet (new signals only, liquidity −30%, holders −5%, price drops and their reset), scam-airdrop warnings, the "already ran" and max-position maths, the market-vs-token verdict, and message safety (token names are HTML-escaped, each evidence link appears once, wallet reports stay under Telegram's 4,096-character limit, button data under 64 bytes). They run on every push in GitHub Actions (`.github/workflows/test.yml`), together with a TypeScript check.
+`npm test` runs 59 tests (Node's test runner via `tsx`) on the logic that decides what users see: when an alert fires and when it stays quiet (new signals only, liquidity −30%, holders −5%, price drops and their reset), the agent's fallback call (get out / watch / no action), the price check's allow / warn / block rule, which new pools the scout drops and why, memo citations linking to their sources, scam-airdrop warnings, the "already ran" and max-position maths, the market-vs-token verdict, and message safety (token names are HTML-escaped, each evidence link appears once, wallet reports stay under Telegram's 4,096-character limit, button data under 64 bytes). They run on every push in GitHub Actions (`.github/workflows/test.yml`), together with a TypeScript check.
 
 ## Run it yourself
 
