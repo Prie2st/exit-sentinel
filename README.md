@@ -37,7 +37,14 @@ Built for the [Long Tail hackathon](https://superteam.fun/earn/hackathon/long-ta
 8. **Clean up.** `/cleanup` finds token **approvals** (another address allowed to spend your tokens, a common way wallets are drained) and **empty token accounts** (each locks about 0.002 SOL). One transaction, tested on Solana first and signed in your wallet, revokes the approvals and closes the accounts, sending the SOL back to you.
 9. **Price drops and a morning digest.** Get an alert when a token falls 20% (or your own `/drop` level) from its high since you started watching, and a short morning summary of every watched wallet (`/digest`).
 10. **See it working.** [`/activity`](https://getoutpost.vercel.app/activity) is the watcher's public log: every run, what triggered it, how many wallets it checked and what it sent. No wallets or chats are shown.
-11. **Ask the bot.** [Outpost on Telegram](https://t.me/GetOutpostBot) works on its own too: paste any wallet address for the full report (every token, each warning with its evidence, buttons to watch it or sell a risky token), or paste a token address to check it before you buy.
+11. **The agent's call.** Every token gets a decision, not just data: **🔴 Get out now**, **🟠 Watch closely** or **🟢 No action needed**, with a one-sentence reason. Gemini weighs all the evidence above and explains it; guard rails keep it within one step of fixed rules, never below "watch" when a warning applies, and a token that can't be sold is always "get out now". Without Gemini (no key, quota, timeout) the rules decide. It appears on alerts, on Telegram reports and on the `/token` page.
+12. **Ask Outpost.** After a token report in Telegram, tap 🤖 **Ask Outpost about it** or just type a question ("is it safe to put $200 in?", "who is selling?"). The answer uses only the live facts Outpost measured.
+13. **Due-diligence memo.** On `/token` (**Write the memo**), in Telegram (📝 button or `/memo`) or over MCP: price history, liquidity and exit size, holder concentration, security flags and **same-category peers** (the coins in its CoinGecko category closest in market cap). Every figure is a numbered fact with a link to the data behind it (CoinGecko, GeckoTerminal, Solscan, Jupiter), and the memo cites them as [1], [2]… Gemini writes it; a template writes it from the same facts when Gemini isn't available.
+14. **Why did it move?** Alerts and reports add how the token's **CoinGecko category** moved over 24h ("Pump.fun Ecosystem −3.2%" while the token fell 16.7%: it's the token, not its sector) and any **new pool** opened for it in the last 24h with real liquidity.
+15. **New-pool scout.** `/scout` in Telegram (or `/scout on` for a brief every morning at 08:00 UTC) screens Solana pools opened in the last 24h with CoinGecko's megafilter, then drops tokens with a live mint or freeze authority, honeypots, thin liquidity, little trading, no successful sells, fewer than 100 holders or a top 10 holding over 50%, and lists what passed with its reasons and what was dropped and why.
+16. **Price check for agent trades.** Other bots and AI agents can ask Outpost before they swap: `GET /api/price-check?input=SOL&output=USDC&amount=1` compares a live Jupiter quote with CoinGecko's market price and answers **allow / warn / block** (defaults: warn above 1% worse than market, block above 3%), with the reason and sources. Example: selling a $1,500 FIONA bag in one go → **block** (6.1% worse than market); 1 SOL → USDC → **allow** (0.06%).
+17. **MCP server for AI agents.** `https://getoutpost.vercel.app/api/mcp` is a remote MCP server (Streamable HTTP, read-only, no key needed) with four tools: `price_check`, `token_risk` (warnings + the agent's call), `token_memo` and `new_pool_scout`. Any MCP client, or a Solana Agent Kit agent, can add it by URL.
+18. **Ask the bot.** [Outpost on Telegram](https://t.me/GetOutpostBot) works on its own too: paste any wallet address for the full report (every token, each warning with its evidence, buttons to watch it or sell a risky token), or paste a token address to check it before you buy.
 
 Real examples from testing: a meme-coin trader's $1,818 bag of FIONA was flagged as too large for its liquidity; the live exit quote confirmed selling it all would cost 6.9–14% versus the market. On fresh pump.fun launches the scan caught creators selling ($999 within hours, with links to each sale) while the price fell 47% in an hour.
 
@@ -85,7 +92,13 @@ All risk data comes from CoinGecko's onchain API (network `solana`):
 | Check before you buy: all-time high/low, rank, categories (listed coins) | `GET /coins/{id}` |
 | Check before you buy: description, socials, GeckoTerminal score, holder distribution | `GET /onchain/networks/solana/tokens/{address}/info` |
 | What happened: is it the token or the market? (cached 10 min) | `GET /simple/price?ids=solana&include_24hr_change=true`, `GET /global` |
-| Value of tokens that arrive in a wallet | `GET /onchain/simple/networks/solana/token_price/{addresses}` |
+| Value of tokens that arrive in a wallet; price check (on-chain price) | `GET /onchain/simple/networks/solana/token_price/{addresses}` |
+| Price check: aggregated price when a token has no on-chain price (e.g. USDC) | `GET /simple/token_price/solana?contract_addresses=…` |
+| Why it moved: the token's category and how it moved in 24h | `GET /coins/{id}` (categories) + `GET /coins/categories` (cached 30 min) |
+| Why it moved: pools opened in the last 24h | `GET /onchain/networks/solana/tokens/{address}/pools` |
+| Memo: same-category peers closest in market cap | `GET /coins/markets?category=…&price_change_percentage=24h,7d` |
+| New-pool scout: Solana pools opened in the last 24h, by volume | `GET /onchain/pools/megafilter?networks=solana&pool_created_hour_max=24&reserve_in_usd_min=…&include=base_token` |
+| New-pool scout: mint/freeze authority, honeypot, holders, top 10 | `GET /onchain/networks/solana/tokens/{address}/info` |
 
 Requests are rate-limited, time out after 20s and retry dropped connections, so one slow call can't stall a scan. "Data by CoinGecko API" is shown on every page.
 
@@ -104,7 +117,7 @@ Requests are rate-limited, time out after 20s and retry dropped connections, so 
 
 ## Agent behaviour
 
-The watcher runs on its own: an external scheduler (cron-job.org) calls `/api/cron` every 10 minutes with the `CRON_SECRET` header. A GitHub Actions schedule and a daily Vercel Cron call the same endpoint as backups (GitHub's free schedules can be delayed by hours, so they aren't relied on). For each watched wallet it scans, compares with what it last reported (stored in Redis: Upstash REST or any `REDIS_URL`), and sends only new findings, each grounded in the data above with links. Users talk to it in Telegram: paste a wallet for a full report with 🔔 Watch / Sell buttons, paste a token to check it before buying, or use `/status`, `/list`, `/tokens`, `/drop`, `/digest`, `/stop`, `/help`. When an alert fires, the agent pulls the pool's recent trades and explains who sold before sending it. Every run is appended to a public log (`/activity`) so anyone can check that it really runs on its own.
+The watcher runs on its own: an external scheduler (cron-job.org) calls `/api/cron` every 10 minutes with the `CRON_SECRET` header. A GitHub Actions schedule and a daily Vercel Cron call the same endpoint as backups (GitHub's free schedules can be delayed by hours, so they aren't relied on). For each watched wallet it scans, compares with what it last reported (stored in Redis: Upstash REST or any `REDIS_URL`), and sends only new findings, each grounded in the data above with links. Users talk to it in Telegram: paste a wallet for a full report with 🔔 Watch / Sell buttons, paste a token to check it before buying, or use `/status`, `/list`, `/tokens`, `/memo`, `/ask`, `/scout`, `/drop`, `/digest`, `/stop`, `/help`. For each token it makes a call (get out / watch / no action) with Gemini inside fixed guard rails, and it answers questions from the same measured facts. When an alert fires, the agent pulls the pool's recent trades and explains who sold before sending it. Every run is appended to a public log (`/activity`) so anyone can check that it really runs on its own.
 
 ## Tests
 
@@ -116,7 +129,7 @@ The watcher runs on its own: an external scheduler (cron-job.org) calls `/api/cr
 git clone https://github.com/Prie2st/outpost.git
 cd outpost
 npm install
-cp .env.example .env.local   # add COINGECKO_API_KEY; the Telegram/Redis values are only needed for alerts
+cp .env.example .env.local   # add COINGECKO_API_KEY; GEMINI_API_KEY (free) is optional; Telegram/Redis only for alerts
 npm run dev
 ```
 
