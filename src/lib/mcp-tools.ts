@@ -7,6 +7,7 @@ import { priceCheck } from "./price-check";
 import { scanToken } from "./risk";
 import { agentVerdict } from "./verdict";
 import { writeMemo } from "./memo";
+import { DEFAULT_RULES, scout } from "./scout";
 
 export type McpTool = {
   name: string;
@@ -69,5 +70,26 @@ export const TOOLS: McpTool[] = [
       required: ["mint"],
     },
     run: (a) => writeMemo(str(a.mint)),
+  },
+  {
+    name: "new_pool_scout",
+    description:
+      "Screen Solana pools opened in the last 24 hours (CoinGecko megafilter) against risk rules: drops tokens with live mint or freeze authority, honeypots, thin liquidity, little trading, no successful sells, few holders or heavy top-10 concentration. Returns the pools that passed with reasons, and counts of what was dropped and why.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        minLiquidityUsd: { type: "number", description: `Default ${DEFAULT_RULES.minLiquidityUsd}.` },
+        minVolumeUsd: { type: "number", description: `Default ${DEFAULT_RULES.minVolumeUsd}.` },
+        minHolders: { type: "number", description: `Default ${DEFAULT_RULES.minHolders}.` },
+        maxTop10Pct: { type: "number", description: `Default ${DEFAULT_RULES.maxTop10Pct}.` },
+      },
+    },
+    run: (a) =>
+      scout({
+        minLiquidityUsd: numOrUndef(a.minLiquidityUsd) ?? DEFAULT_RULES.minLiquidityUsd,
+        minVolumeUsd: numOrUndef(a.minVolumeUsd) ?? DEFAULT_RULES.minVolumeUsd,
+        minHolders: numOrUndef(a.minHolders) ?? DEFAULT_RULES.minHolders,
+        maxTop10Pct: numOrUndef(a.maxTop10Pct) ?? DEFAULT_RULES.maxTop10Pct,
+      }),
   },
 ];

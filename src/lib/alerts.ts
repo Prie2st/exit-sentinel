@@ -23,6 +23,7 @@ import { DEFAULT_PREFS, getJson, getPrefs, getTokenWatch, pushCapped, setJson, s
 import { esc, send } from "./telegram";
 import { SEVERITY_RANK, type TokenRisk, type WalletScan } from "./types";
 import { ACTION_LABEL, agentVerdict, type Verdict } from "./verdict";
+import { cachedScout, scoutMessage } from "./scout";
 
 /** "🧭 Outpost: 🔴 Get out now · <reason>" */
 export const verdictLine = (v: Verdict) => `🧭 <b>Outpost: ${ACTION_LABEL[v.action]}</b> · ${esc(v.reason)}`;
@@ -276,6 +277,20 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
         console.error("digest failed", chat, err);
       }
     }
+  }
+  // 5. Daily new-pool scout at 08:00 UTC for chats that turned it on.
+  try {
+    if (new Date().getUTCHours() === 8 && (await getJson<string>("scout:sent")) !== today()) {
+      const subs = await smembers("scout:subs");
+      if (subs.length) {
+        const brief = await cachedScout();
+        for (const chat of subs) await send(chat, scoutMessage(brief, esc)).catch((e) => console.error("scout send failed", chat, e));
+        await logEvent({ kind: "scout", token: null, detail: `Screened ${brief.screened} new pools, ${brief.passed.length} passed` });
+      }
+      await setJson("scout:sent", today());
+    }
+  } catch (err) {
+    noteError("scout", err);
   }
   const run: RunLog = { at: new Date().toISOString(), source, ms: Date.now() - t0, ...stats, ...(lastError ? { lastError } : {}) };
   await pushCapped("runs", run, 300).catch(() => {});

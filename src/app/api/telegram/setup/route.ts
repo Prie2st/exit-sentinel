@@ -11,6 +11,7 @@ export async function GET(request: Request) {
     commands: [
       { command: "menu", description: "🛡 All options as buttons" },
       { command: "memo", description: "📝 Due-diligence memo on a token" },
+      { command: "scout", description: "🔭 New Solana pools that pass the checks" },
       { command: "ask", description: "🤖 Ask about the last token I checked" },
       { command: "tokens", description: "👁 Tokens I'm watching" },
       { command: "list", description: "🔔 Wallets I'm watching" },

@@ -109,4 +109,4 @@ export type SeenToken = {
   valueUsd?: number; // position value at the last check (for the digest)
 };
 export type RunLog = { at: string; source: string; ms: number; wallets: number; tokens?: number; alerts: number; incoming: number; drops: number; errors: number; lastError?: string };
-export type EventLog = { at: string; kind: "risk" | "drop" | "incoming" | "digest"; token: string | null; detail: string };
+export type EventLog = { at: string; kind: "risk" | "drop" | "incoming" | "digest" | "scout"; token: string | null; detail: string };

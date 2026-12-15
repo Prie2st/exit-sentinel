@@ -16,6 +16,7 @@ const KIND: Record<EventLog["kind"], { label: string; cls: string }> = {
   drop: { label: "Price drop", cls: "bg-warning-fill text-on-warning" },
   incoming: { label: "Arrival", cls: "bg-info-fill text-on-info" },
   digest: { label: "Digest", cls: "bg-surface-2 text-ink" },
+  scout: { label: "Scout", cls: "bg-info-fill text-on-info" },
 };
 
 function ago(iso: string) {

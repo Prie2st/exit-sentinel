@@ -19,6 +19,7 @@ import { baselineHoldings, diff, summaryMessage, verdictLine } from "@/lib/alert
 import { geminiConfigured } from "@/lib/gemini";
 import { agentVerdict, askAboutToken } from "@/lib/verdict";
 import { memoHtml, writeMemo } from "@/lib/memo";
+import { cachedScout, scoutMessage } from "@/lib/scout";
 import { CHECK_PROMPT, HELP, historyLines, settingsMenu, short, tokenReport, walletReport, WALLET_PROMPT, welcomeMenu } from "@/lib/bot-messages";
 import { tokenProfile } from "@/lib/token-profile";
 import { explainMove, explanationLines } from "@/lib/explain";
@@ -332,6 +333,20 @@ async function onMessage(chat: string, text: string) {
     await del(`tseen:${chat}`);
     await srem("subs", chat);
     return send(chat, "Alerts stopped. Paste a wallet address any time to start again.");
+  }
+  if (command === "/scout") {
+    const arg = (text.split(/\s+/)[1] ?? "").toLowerCase();
+    if (arg === "on") {
+      await sadd("scout:subs", chat);
+      return send(chat, "🔭 New-pool scout on: every morning at 08:00 UTC I'll send the new Solana pools that pass my checks, and why the rest were dropped. <code>/scout off</code> to stop.");
+    }
+    if (arg === "off") {
+      await srem("scout:subs", chat);
+      return send(chat, "🔭 New-pool scout off.");
+    }
+    await send(chat, "🔭 Screening Solana pools opened in the last 24h…");
+    await typing(chat);
+    return send(chat, scoutMessage(await cachedScout(), esc) + "\n<i>Get this every morning with /scout on.</i>");
   }
   if (command === "/memo") {
     const arg = text.split(/\s+/)[1] ?? "";
