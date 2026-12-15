@@ -63,18 +63,24 @@ export function rulesVerdict(t: TokenRisk, ex: Explanation | null): Verdict {
   if (serious) return { action: "watch", reason: `${serious.title}. Not an emergency yet, but worth watching.`, by: "rules" };
   if (ex && marketVerdict(ex.token24h, ex.market) === "with-market" && t.signals.every((s) => SEVERITY_RANK[s.severity] < SEVERITY_RANK.high))
     return { action: "hold", reason: "It's moving with the whole market, and nothing points at this token itself.", by: "rules" };
-  if (t.signals.length) return { action: "watch", reason: `${t.signals[0].title}. Minor for now.`, by: "rules" };
+  if (t.signals.length) return { action: "watch", reason: `${t.signals[0].title}. Not urgent, but keep an eye on it.`, by: "rules" };
   return { action: "hold", reason: "No warning signs in any check right now.", by: "rules" };
 }
 
 const VERDICT_SYSTEM = [
   "You are Outpost, an agent that protects people holding Solana tokens. Decide what the holder should do now.",
   "Use ONLY the JSON facts you are given. Never invent numbers, names or events.",
-  'Reply with JSON only: {"action":"exit"|"watch"|"hold","reason":"<one plain sentence, max 25 words, citing the facts that decided it>"}.',
-  "exit = act now (creator selling, liquidity pulled, a trap that stops selling, a fall driven by this token rather than the market).",
-  "watch = real risk but not urgent. hold = nothing points at this token, or it just moves with the market.",
+  "You get a baseline call from Outpost's rule engine. Keep it unless the facts clearly justify a change, and then move one step at most.",
+  "exit = act now. Only when at least one is true: the creator is selling; liquidity was pulled; a trap stops selling or takes tokens; or the token fell 25%+ in 24h on its own (not with the market) while more money left than came in.",
+  "watch = a real risk that isn't urgent yet: issuer powers over holders' tokens (freeze, mint, delegate, pause), heavy concentration, holders leaving, steady selling.",
+  "hold = no warning applies to this token, or it only moves with the whole market.",
+  'Reply with JSON only: {"action":"exit"|"watch"|"hold","reason":"<one plain sentence, max 25 words, naming the facts that decided it>"}.',
+  "The reason must agree with the action and talk about the token only: never mention thresholds, criteria, rules or the baseline.",
   "Do not mention that you are an AI. No financial-advice disclaimers; the app adds its own.",
 ].join("\n");
+
+const RANK: Record<Action, number> = { hold: 0, watch: 1, exit: 2 };
+const BY_RANK: Action[] = ["hold", "watch", "exit"];
 
 /** The agent's decision for a token, with a short reason. Cached for 15 minutes per token and state. */
 export async function agentVerdict(t: TokenRisk, ex: Explanation | null): Promise<Verdict> {
@@ -84,12 +90,20 @@ export async function agentVerdict(t: TokenRisk, ex: Explanation | null): Promis
   const cached = await getJson<Verdict>(key).catch(() => null);
   if (cached) return cached;
   try {
-    const raw = await generate({ system: VERDICT_SYSTEM, prompt: JSON.stringify(factSheet(t, ex)), json: true, maxTokens: 200, timeoutMs: 10_000 });
+    const prompt = JSON.stringify({ baseline: { action: fallback.action, reason: fallback.reason }, facts: factSheet(t, ex) });
+    const raw = await generate({ system: VERDICT_SYSTEM, prompt, json: true, maxTokens: 300, timeoutMs: 12_000 });
     const parsed = JSON.parse(raw.replace(/^```(?:json)?\s*|\s*```$/g, "")) as Partial<Verdict>;
     if (!parsed.action || !(parsed.action in ACTION_LABEL) || typeof parsed.reason !== "string" || !parsed.reason.trim()) return fallback;
-    // A hard trap (the token can't be sold, trading paused) is never downgraded.
-    const action = fallback.action === "exit" && t.signals.some((s) => s.severity === "critical") ? "exit" : parsed.action;
-    const v: Verdict = { action, reason: parsed.reason.trim().slice(0, 240), by: "ai" };
+    // Guard rails: at most one step from the rules, never below "watch" when a warning applies,
+    // and a hard trap (can't sell, trading paused) always stays "get out now".
+    const base = RANK[fallback.action];
+    let r = Math.max(base - 1, Math.min(base + 1, RANK[parsed.action]));
+    if (t.signals.length) r = Math.max(r, RANK.watch);
+    if (t.signals.some((s) => s.severity === "critical")) r = RANK.exit;
+    const action = BY_RANK[r];
+    // If the guard rails changed Gemini's call, its sentence no longer fits: use the rules' reason.
+    const reason = action === parsed.action ? parsed.reason.trim().slice(0, 240) : fallback.reason;
+    const v: Verdict = { action, reason, by: action === parsed.action ? "ai" : "rules" };
     await setJson(key, v, 15 * 60).catch(() => {});
     return v;
   } catch (err) {
