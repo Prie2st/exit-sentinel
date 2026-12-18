@@ -353,11 +353,12 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
     // 3. Tokens the chat watches without holding them.
     try {
       const tw = await getTokenWatch(chat);
-      if (tw.mints.length && left() > 15_000) {
+      // Token scans were started at the beginning of the run, so this mostly reads finished results.
+      if (tw.mints.length && left() > 6_000) {
         const missing = tw.mints.filter((m) => !tokenScans.has(m));
         const [fresh, prices] = await bounded(
           Promise.all([Promise.all(missing.map((m) => tokenOf(m))), tokenPrices(tw.mints).catch(() => ({}) as Record<string, number>)]),
-          left() - 10_000,
+          Math.max(1_000, left() - 4_000),
         );
         missing.forEach((m, i) => fresh[i] && tokenScans.set(m, fresh[i]!));
         const tokens = tw.mints.map((m) => tokenScans.get(m)).filter((t): t is TokenRisk => !!t);
