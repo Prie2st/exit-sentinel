@@ -25,7 +25,7 @@ import { snapshot, type Snapshot } from "./solana";
 import { DEFAULT_PREFS, getJson, getPrefs, getTokenWatch, pushCapped, setJson, smembers, type EventLog, type RunLog, type SeenToken, type Sub } from "./store";
 import { esc, send } from "./telegram";
 import { SEVERITY_RANK, type TokenRisk, type WalletScan } from "./types";
-import { ACTION_LABEL, agentVerdict, type Verdict } from "./verdict";
+import { ACTION_LABEL, agentVerdict, rulesVerdict, type Verdict } from "./verdict";
 import { cachedScout, scoutMessage } from "./scout";
 import type { Button } from "./telegram";
 
@@ -225,6 +225,14 @@ async function logEvent(e: Omit<EventLog, "at">) {
 /** One background run: check every watched wallet and send only new findings. */
 export async function runWatch(budgetMs = 50_000, source = "manual") {
   const t0 = Date.now();
+  const deadline = t0 + budgetMs;
+  const left = () => deadline - Date.now();
+  /** Explanation and verdict for an alert, within the time left; the rules decide if Gemini is slow. */
+  const enrich = async (t: TokenRisk) => {
+    const ex = left() > 12_000 ? await bounded(explainMove(t), 6_000).catch(() => null) : null;
+    const v = left() > 10_000 ? await bounded(agentVerdict(t, ex), 8_000).catch(() => rulesVerdict(t, ex)) : rulesVerdict(t, ex);
+    return { ex, v };
+  };
   const chats = await smembers("subs");
   const stats = { wallets: 0, tokens: 0, alerts: 0, incoming: 0, drops: 0, errors: 0 };
   const tokenScans = new Map<string, TokenRisk>();
@@ -262,7 +270,8 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
       stats.wallets++;
       // 1. Risk signals and price drops.
       try {
-        const scan = await scanOf(wallet);
+        if (left() < 15_000) break;
+        const scan = await bounded(scanOf(wallet), left() - 10_000);
         const key = `seen:${chat}:${wallet}`;
         const previous = await getJson<Record<string, SeenToken>>(key);
         const { findings, next } = diff(scan.tokens, previous, prefs.drop, prefs);
@@ -279,10 +288,11 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
             }
           }
         }
+        // Save what we're about to report first: if the run is cut off, nothing is sent twice.
+        await setJson(key, next);
         for (const f of findings) {
           if (await isMuted(chat, f.token.mint)) continue;
-          const ex = await explainMove(f.token).catch(() => null);
-          const v = await agentVerdict(f.token, ex);
+          const { ex, v } = await enrich(f.token);
           await send(chat, alertMessage(wallet, f, ex ? explanationLines(ex) : [], v), alertButtons(f.token.mint, wallet));
           await remember(chat, f);
           await track(f, v);
@@ -290,7 +300,6 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
           if (f.risk) stats.alerts++;
           await logEvent({ kind: f.risk ? "risk" : "drop", token: f.token.symbol, detail: f.risk ? (f.token.signals[0]?.title ?? "Liquidity or holders fell") : "Price fell past the alert level" });
         }
-        await setJson(key, next);
         if (wantDigest) {
           const before = await getJson<number>(`digval:${chat}:${wallet}`);
           digestRows.push({ wallet, scan, before });
@@ -301,21 +310,22 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
         console.error("watch failed", chat, wallet, err);
       }
       // 2. Anything someone else sent to the wallet since the last check.
+      if (left() < 12_000) continue;
       try {
-        const now = snaps.get(wallet) ?? (await snapshot(wallet));
+        const now = snaps.get(wallet) ?? (await bounded(snapshot(wallet), left() - 8_000));
         snaps.set(wallet, now);
         const holdKey = `hold:${chat}:${wallet}`;
         const prev = await getJson<SnapshotWithTime>(holdKey);
         if (prev) {
-          const receipts = await findIncoming(wallet, prev, now);
+          const receipts = await bounded(findIncoming(wallet, prev, now), Math.max(1_000, left() - 6_000));
+          await setJson(holdKey, { ...now, takenAt: Date.now() });
           if (receipts.length) {
             await send(chat, incomingMessage(wallet, receipts));
             stats.incoming++;
             const kinds = [...new Set(receipts.map((r) => (r.kind === "nft" ? "NFT" : r.kind === "sol" ? "SOL" : "token")))];
             await logEvent({ kind: "incoming", token: receipts[0].symbol ?? receipts[0].name, detail: `${receipts.length} arrival${receipts.length > 1 ? "s" : ""} (${kinds.join(", ")})` });
           }
-        }
-        await setJson(holdKey, { ...now, takenAt: Date.now() });
+        } else await setJson(holdKey, { ...now, takenAt: Date.now() });
       } catch (err) {
         noteError("incoming", err);
         console.error("incoming check failed", chat, wallet, err);
@@ -324,22 +334,22 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
     // 3. Tokens the chat watches without holding them.
     try {
       const tw = await getTokenWatch(chat);
-      if (tw.mints.length && Date.now() - t0 <= budgetMs) {
+      if (tw.mints.length && left() > 15_000) {
         const missing = tw.mints.filter((m) => !tokenScans.has(m));
-        const [fresh, prices] = await Promise.all([
-          Promise.all(missing.map((m) => scanToken(m).catch(() => null))),
-          tokenPrices(tw.mints).catch(() => ({}) as Record<string, number>),
-        ]);
+        const [fresh, prices] = await bounded(
+          Promise.all([Promise.all(missing.map((m) => scanToken(m).catch(() => null))), tokenPrices(tw.mints).catch(() => ({}) as Record<string, number>)]),
+          left() - 10_000,
+        );
         missing.forEach((m, i) => fresh[i] && tokenScans.set(m, fresh[i]!));
         const tokens = tw.mints.map((m) => tokenScans.get(m)).filter((t): t is TokenRisk => !!t);
         for (const t of tokens) if (t.priceUsd === null && prices[t.mint]) t.priceUsd = prices[t.mint];
         const key = `tseen:${chat}`;
         const prevSeen = await getJson<Record<string, SeenToken>>(key);
         const { findings, next } = diff(tokens, prevSeen ?? {}, prefs.drop, prefs);
+        await setJson(key, { ...(prevSeen ?? {}), ...next }); // saved before sending, as above
         for (const f of findings) {
           if (await isMuted(chat, f.token.mint)) continue;
-          const ex = await explainMove(f.token).catch(() => null);
-          const v = await agentVerdict(f.token, ex);
+          const { ex, v } = await enrich(f.token);
           await send(chat, tokenAlertMessage(f, ex ? explanationLines(ex) : [], v), alertButtons(f.token.mint));
           await remember(chat, f);
           await track(f, v);
@@ -347,7 +357,6 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
           if (f.risk) stats.alerts++;
           await logEvent({ kind: f.risk ? "risk" : "drop", token: f.token.symbol, detail: `${f.risk ? (f.token.signals[0]?.title ?? "Liquidity or holders fell") : "Price fell past the alert level"} (watched token)` });
         }
-        await setJson(key, { ...(prevSeen ?? {}), ...next });
         stats.tokens += tokens.length;
       }
     } catch (err) {
@@ -368,10 +377,11 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
   }
   // 5. Daily new-pool scout at 08:00 UTC for chats that turned it on.
   try {
-    if (new Date().getUTCHours() === 8 && (await getJson<string>("scout:sent")) !== today()) {
+    if (left() > 15_000 && new Date().getUTCHours() === 8 && (await getJson<string>("scout:sent")) !== today()) {
       const subs = await smembers("scout:subs");
       if (subs.length) {
-        const brief = await cachedScout();
+        await setJson("scout:sent", today()); // once a day, even if this run is cut short
+        const brief = await bounded(cachedScout(), left() - 5_000);
         for (const chat of subs) await send(chat, scoutMessage(brief, esc)).catch((e) => console.error("scout send failed", chat, e));
         await logEvent({ kind: "scout", token: null, detail: `Screened ${brief.screened} new pools, ${brief.passed.length} passed` });
       }
