@@ -250,13 +250,30 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
   const measurement = bounded(measure(), 12000).catch(err => noteError("outcomes", err));
   const scanned = new Map<string, WalletScan>();
   const snaps = new Map<string, Snapshot>();
-  const scanOf = async (w: string) => {
-    const hit = scanned.get(w);
-    if (hit) return hit;
-    const s = await scanWallet(w);
-    scanned.set(w, s);
-    return s;
+  // Start every scan at once (wallet risk scans, on-chain snapshots, watched tokens); the loops below
+  // read the results. Run one after another, a few wallets alone used up the whole time budget.
+  const scanJobs = new Map<string, Promise<WalletScan>>();
+  const snapJobs = new Map<string, Promise<Snapshot>>();
+  const tokenJobs = new Map<string, Promise<TokenRisk | null>>();
+  const scanOf = (w: string) => {
+    if (!scanJobs.has(w)) scanJobs.set(w, scanWallet(w).then((s) => (scanned.set(w, s), s)));
+    return scanJobs.get(w)!;
   };
+  const snapOf = (w: string) => {
+    if (!snapJobs.has(w)) snapJobs.set(w, snapshot(w));
+    return snapJobs.get(w)!;
+  };
+  const tokenOf = (m: string) => {
+    if (!tokenJobs.has(m)) tokenJobs.set(m, scanToken(m).catch(() => null));
+    return tokenJobs.get(m)!;
+  };
+  const silence = <T,>(p: Promise<T>) => (p.catch(() => {}), p);
+  const [allSubs, allWatches] = await Promise.all([Promise.all(chats.map((c) => getJson<Sub>(`sub:${c}`))), Promise.all(chats.map((c) => getTokenWatch(c)))]);
+  for (const sub of allSubs) for (const w of sub?.wallets ?? []) {
+    silence(scanOf(w));
+    silence(snapOf(w));
+  }
+  for (const tw of allWatches) for (const m of tw.mints) silence(tokenOf(m));
 
   for (const chat of chats) {
     if (Date.now() - t0 > budgetMs) break;
@@ -312,7 +329,7 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
       // 2. Anything someone else sent to the wallet since the last check.
       if (left() < 12_000) continue;
       try {
-        const now = snaps.get(wallet) ?? (await bounded(snapshot(wallet), left() - 8_000));
+        const now = snaps.get(wallet) ?? (await bounded(snapOf(wallet), left() - 8_000));
         snaps.set(wallet, now);
         const holdKey = `hold:${chat}:${wallet}`;
         const prev = await getJson<SnapshotWithTime>(holdKey);
@@ -337,7 +354,7 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
       if (tw.mints.length && left() > 15_000) {
         const missing = tw.mints.filter((m) => !tokenScans.has(m));
         const [fresh, prices] = await bounded(
-          Promise.all([Promise.all(missing.map((m) => scanToken(m).catch(() => null))), tokenPrices(tw.mints).catch(() => ({}) as Record<string, number>)]),
+          Promise.all([Promise.all(missing.map((m) => tokenOf(m))), tokenPrices(tw.mints).catch(() => ({}) as Record<string, number>)]),
           left() - 10_000,
         );
         missing.forEach((m, i) => fresh[i] && tokenScans.set(m, fresh[i]!));
