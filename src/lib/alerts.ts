@@ -329,12 +329,14 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
       // 2. Anything someone else sent to the wallet since the last check.
       if (left() < 12_000) continue;
       try {
-        const now = snaps.get(wallet) ?? (await bounded(snapOf(wallet), left() - 8_000));
+        // Capped: the public Solana RPC can be slow from Vercel, and this check mustn't starve the rest.
+        const incomingCap = () => Math.max(1_000, Math.min(10_000, left() - 8_000));
+        const now = snaps.get(wallet) ?? (await bounded(snapOf(wallet), incomingCap()));
         snaps.set(wallet, now);
         const holdKey = `hold:${chat}:${wallet}`;
         const prev = await getJson<SnapshotWithTime>(holdKey);
         if (prev) {
-          const receipts = await bounded(findIncoming(wallet, prev, now), Math.max(1_000, left() - 6_000));
+          const receipts = await bounded(findIncoming(wallet, prev, now), incomingCap());
           await setJson(holdKey, { ...now, takenAt: Date.now() });
           if (receipts.length) {
             await send(chat, incomingMessage(wallet, receipts));
