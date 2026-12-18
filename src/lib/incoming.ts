@@ -23,56 +23,71 @@ export type Receipt = {
 
 export type SnapshotWithTime = Snapshot & { takenAt: number };
 
-export async function findIncoming(wallet: string, prev: SnapshotWithTime, now: Snapshot): Promise<Receipt[]> {
-  const receipts: Receipt[] = [];
-  let lookups = 0;
+/** Run jobs a few at a time. At the deadline, return what has finished; slower lookups are dropped. */
+export async function pool<T>(jobs: (() => Promise<T>)[], width: number, deadline: number): Promise<T[]> {
+  const out: T[] = [];
+  let next = 0;
+  const all = Promise.all(
+    Array.from({ length: Math.min(width, jobs.length) }, async () => {
+      while (next < jobs.length && Date.now() < deadline) {
+        const job = jobs[next++];
+        const r = await job().catch(() => null);
+        if (r !== null) out.push(r as T);
+      }
+    }),
+  );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([all, new Promise((res) => (timer = setTimeout(res, Math.max(0, deadline - Date.now()))))]);
+  clearTimeout(timer);
+  return [...out];
+}
 
+/**
+ * What someone else sent the wallet between two snapshots. Lookups run 4 at a time and stop at
+ * `deadline` (ms since epoch): whatever was found by then is returned, so a slow RPC gives a
+ * partial answer instead of an error.
+ */
+export async function findIncoming(wallet: string, prev: SnapshotWithTime, now: Snapshot, deadline = Date.now() + 10_000): Promise<Receipt[]> {
   // 1. Token accounts that are new or hold more than last time.
-  for (const [account, h] of Object.entries(now.accounts)) {
-    const before = prev.accounts[account];
-    const delta = BigInt(h.amount) - BigInt(before?.amount ?? "0");
-    if (delta <= BigInt(0) || lookups >= MAX_LOOKUPS) continue;
+  const grown = Object.entries(now.accounts)
+    .map(([account, h]) => ({ account, h, delta: BigInt(h.amount) - BigInt(prev.accounts[account]?.amount ?? "0") }))
+    .filter((x) => x.delta > BigInt(0))
+    .slice(0, MAX_LOOKUPS);
+  const tokenJobs = grown.map(({ account, h, delta }) => async (): Promise<Receipt | null> => {
     // What changed it? The newest transaction on that token account.
     const sigs = await signaturesFor(account, { limit: 1 }).catch(() => []);
     const sig = sigs[0]?.signature;
     const tx = sig ? await getTx(sig).catch(() => null) : null;
-    lookups++;
-    if (tx && tx.blockTime && tx.blockTime * 1000 < prev.takenAt - 120_000) continue; // older than our last look
+    if (tx && tx.blockTime && tx.blockTime * 1000 < prev.takenAt - 120_000) return null; // older than our last look
     const who = tx ? signers(tx, wallet) : { payer: null, walletSigned: false };
-    if (who.walletSigned) continue; // the user's own swap or purchase
+    if (who.walletSigned) return null; // the user's own swap or purchase
     const meta = await tokenMeta(h.mint).catch(() => null);
     const isNft = h.decimals === 0 && (meta?.supply === "1" || meta?.supply == null);
-    receipts.push({
-      kind: isNft ? "nft" : "token",
-      mint: h.mint,
-      amount: Number(delta) / 10 ** h.decimals,
-      name: meta?.name ?? null,
-      symbol: meta?.symbol ?? null,
-      sender: who.payer,
-      signature: sig ?? null,
-      valueUsd: null,
-    });
-  }
+    return { kind: isNft ? "nft" : "token", mint: h.mint, amount: Number(delta) / 10 ** h.decimals, name: meta?.name ?? null, symbol: meta?.symbol ?? null, sender: who.payer, signature: sig ?? null, valueUsd: null };
+  });
+  const receipts = (await pool(tokenJobs, 4, deadline)).filter((r): r is Receipt => r !== null);
 
   // 2. SOL sent to the wallet by someone else, since the last transaction we saw.
-  if (now.lastSig && now.lastSig !== prev.lastSig && lookups < MAX_LOOKUPS) {
+  const left = MAX_LOOKUPS - grown.length;
+  if (now.lastSig && now.lastSig !== prev.lastSig && left > 0 && Date.now() < deadline) {
     const sigs = await signaturesFor(wallet, { limit: 15, ...(prev.lastSig ? { until: prev.lastSig } : {}) }).catch(() => []);
-    for (const s of sigs) {
-      if (s.err || lookups >= MAX_LOOKUPS) continue;
-      if (receipts.some((r) => r.signature === s.signature)) continue;
-      const tx = await getTx(s.signature).catch(() => null);
-      lookups++;
-      if (!tx) continue;
-      const who = signers(tx, wallet);
-      const lamports = solReceived(tx, wallet);
-      if (who.walletSigned || lamports <= 0) continue;
-      receipts.push({ kind: "sol", mint: null, amount: lamports / 1e9, name: "Solana", symbol: "SOL", sender: who.payer, signature: s.signature, valueUsd: null });
-    }
+    const solJobs = sigs
+      .filter((x) => !x.err && !receipts.some((r) => r.signature === x.signature))
+      .slice(0, left)
+      .map((x) => async (): Promise<Receipt | null> => {
+        const tx = await getTx(x.signature).catch(() => null);
+        if (!tx) return null;
+        const who = signers(tx, wallet);
+        const lamports = solReceived(tx, wallet);
+        if (who.walletSigned || lamports <= 0) return null;
+        return { kind: "sol", mint: null, amount: lamports / 1e9, name: "Solana", symbol: "SOL", sender: who.payer, signature: x.signature, valueUsd: null };
+      });
+    receipts.push(...(await pool(solJobs, 4, deadline)).filter((r): r is Receipt => r !== null));
   }
 
   // 3. Dollar values from CoinGecko where it has a price.
   const mints = [...new Set(receipts.filter((r) => r.kind !== "nft").map((r) => r.mint ?? WSOL))];
-  const prices = await tokenPrices(mints).catch(() => ({}) as Record<string, number>);
+  const prices = mints.length ? await tokenPrices(mints).catch(() => ({}) as Record<string, number>) : {};
   for (const r of receipts) {
     const p = r.kind === "nft" ? undefined : prices[r.mint ?? WSOL];
     if (p) r.valueUsd = p * r.amount;

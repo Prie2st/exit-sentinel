@@ -336,8 +336,10 @@ export async function runWatch(budgetMs = 50_000, source = "manual") {
         const holdKey = `hold:${chat}:${wallet}`;
         const prev = await getJson<SnapshotWithTime>(holdKey);
         if (prev) {
-          const receipts = await bounded(findIncoming(wallet, prev, now), incomingCap());
+          // Save the new snapshot first: a slow lookup must never make every later run retry the same work.
           await setJson(holdKey, { ...now, takenAt: Date.now() });
+          const cap = incomingCap();
+          const receipts = await bounded(findIncoming(wallet, prev, now, Date.now() + cap - 1_500), cap + 2_000);
           if (receipts.length) {
             await send(chat, incomingMessage(wallet, receipts));
             stats.incoming++;

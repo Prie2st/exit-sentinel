@@ -69,3 +69,14 @@ describe("diff (what's new since the last check)", () => {
     assert.ok(line.includes("&lt;a href"));
   });
 });
+
+describe("incoming lookups", () => {
+  it("return what finished by the deadline instead of waiting for slow lookups", async () => {
+    const { pool } = await import("../src/lib/incoming");
+    const wait = (ms: number, v: number) => () => new Promise<number>((r) => setTimeout(() => r(v), ms));
+    const t = Date.now();
+    const out = await pool([wait(10, 1), wait(10, 2), wait(5000, 3), wait(10, 4)], 2, Date.now() + 300);
+    assert.ok(Date.now() - t < 1000, "returned at the deadline");
+    assert.deepEqual(out.sort(), [1, 2, 4]);
+  });
+});
